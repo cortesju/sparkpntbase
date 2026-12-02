@@ -1,19 +1,19 @@
 // Page wiring: connect, check, console, report, firmware.
 
-import { CONFIG } from './config.js?v=1796242727';
-import { SerialLink } from './link.js?v=1796242727';
-import { BleLink } from './ble.js?v=1796242727';
-import { SimLink } from './sim.js?v=1796242727';
-import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1796242727';
-import { runChecks, stateWord } from './checks.js?v=1796242727';
-import { classifyChanged } from './settings.js?v=1796242727';
-import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1796242727';
-import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan } from './tilt.js?v=1796242727';
+import { CONFIG } from './config.js?v=1796243587';
+import { SerialLink } from './link.js?v=1796243587';
+import { BleLink } from './ble.js?v=1796243587';
+import { SimLink } from './sim.js?v=1796243587';
+import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1796243587';
+import { runChecks, stateWord } from './checks.js?v=1796243587';
+import { classifyChanged } from './settings.js?v=1796243587';
+import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1796243587';
+import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan } from './tilt.js?v=1796243587';
 import {
   loadFirmwareList, latestMain, latestFor, rowVersion, fileUrl, downloadBinary, crc32, flashMain, loadEsptool,
   installedVersions, mainVersionOf, compareMain, compareSubsystem,
-} from './firmware.js?v=1796242727';
-import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1796242727';
+} from './firmware.js?v=1796243587';
+import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1796243587';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -22,7 +22,7 @@ const state = {
   link: null, rx: null, port: null, snap: null, findings: [], fw: null, fwError: null,
   busy: false, tab: 'check', liveTimer: null, sim: null, expectingRestart: false,
   batteryTests: [], battBaseline: null, battStop: false, battPlug: null,
-  tiltTests: [], tiltStop: false, simTilt: null,
+  tiltTests: [], tiltStop: false, simTilt: null, bleFilter: null,
 };
 
 const isBle = () => !!state.rx?.direct;
@@ -43,6 +43,8 @@ function init() {
   state.simTilt = params.get('tilt');
   const bleOk = BleLink.supported() || !!state.sim;
   const phone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || params.get('phone') === '1';
+  // On a phone the page never touches the serial API: the cable path is not offered there.
+  const serialOk = SerialLink.supported() && !(phone && bleOk);
 
   if (!SerialLink.supported() && !state.sim) {
     const h = $('#browser-hint');
@@ -67,12 +69,13 @@ function init() {
     $('#ble-hint').classList.remove('hidden');
   }
   if (phone && bleOk) phoneMode();
+  $('#btn-ble-any').addEventListener('click', (e) => { e.preventDefault(); connectBle('all'); });
 
   $('#btn-connect').addEventListener('click', () => connect(false));
   $('#btn-connect-ble').addEventListener('click', connectBle);
   $('#btn-connect-any').addEventListener('click', (e) => { e.preventDefault(); connect(true); });
   $('#btn-connect-known').addEventListener('click', connectKnown);
-  if (SerialLink.supported() && !state.sim) {
+  if (serialOk && !state.sim) {
     navigator.serial.getPorts().then((ports) => {
       if (ports.length) $('#btn-connect-known').classList.remove('hidden');
     }).catch(() => {});
@@ -110,7 +113,7 @@ function init() {
   loadFirmwareList().then((fw) => { state.fw = fw; if (state.snap) { rerunChecks(); } renderVersions(); })
     .catch((e) => { state.fwError = e; renderVersions(); });
 
-  if (SerialLink.supported()) {
+  if (serialOk) {
     navigator.serial.addEventListener('disconnect', (ev) => {
       if (state.port && ev.target === state.port) onLinkLost('The cable was unplugged.');
     });
@@ -133,6 +136,10 @@ function phoneMode() {
   $('#btn-connect-ble').classList.remove('ghost');
   $('#btn-connect-ble').classList.add('primary');
   $('#phone-hint').classList.remove('hidden');
+  // Search for the unit's own Bluetooth service, so Android filters the scan. A search by name
+  // makes Chrome handle every Bluetooth device in range, which freezes it in a crowded place.
+  state.bleFilter = 'svc';
+  $('#ble-not-listed').classList.remove('hidden');
   $('#works-in').textContent = 'Works in Chrome on Android. Everything runs in your browser; nothing leaves this phone until you send the report.';
 }
 
@@ -193,7 +200,7 @@ function renderWifiIntro(ble, rows) {
     : `${cap} ${parts.length > 1 ? 'are' : 'is'} updated by the unit itself over WiFi. Give it a 2.4 GHz network and this page asks the unit to fetch and install whatever is newer. The unit restarts when it is done.`;
 }
 
-async function connectBle() {
+async function connectBle(mode) {
   const err = $('#connect-error');
   err.classList.add('hidden');
   const btn = $('#btn-connect-ble');
@@ -206,7 +213,7 @@ async function connectBle() {
       device = await link.requestPort();
     } else {
       link = new BleLink();
-      device = await link.requestDevice();
+      device = await link.requestDevice(mode === 'all' ? 'all' : state.bleFilter);
       btn.textContent = `Connecting to ${device.name || 'the unit'}`;
       await sleep(0);
     }

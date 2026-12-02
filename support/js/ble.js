@@ -44,9 +44,13 @@ export class BleLink {
 
   // Opens the browser's device chooser. Units advertise the data service and a
   // "SparkPNT ..." or "SparkFun ..." name.
-  async requestDevice() {
+  // mode 'svc' asks only for units that advertise the data service; anything else also
+  // matches by name.
+  async requestDevice(mode) {
+    const filters = mode === 'svc' ? [{ services: [DATA_SERVICE] }]
+      : [{ namePrefix: 'SparkPNT' }, { namePrefix: 'SparkFun' }, { services: [DATA_SERVICE] }];
     return navigator.bluetooth.requestDevice({
-      filters: [{ namePrefix: 'SparkPNT' }, { namePrefix: 'SparkFun' }, { services: [DATA_SERVICE] }],
+      filters,
       optionalServices: [DATA_SERVICE, CMD_SERVICE],
     });
   }

@@ -9,7 +9,7 @@
 // The unit only moves past 3 outdoors, with RTK FIX, while the pole is rocked. So one reading
 // indoors says whether the sensor works at all, and a watch outdoors says where it stops.
 
-import { sleep } from './receiver.js?v=1796242727';
+import { sleep } from './receiver.js?v=1796243587';
 
 export const TILT_WORDS = { 0: 'Sensor Not Found', 1: 'Off', 2: 'Not Running', 3: 'Ready', 4: 'First Step Done', 5: 'Tilt On', 6: 'Stopping' };
 
