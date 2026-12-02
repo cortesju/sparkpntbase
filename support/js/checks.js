@@ -1,10 +1,10 @@
 // Diagnostic rules. Each finding: {id, level, title, detail, action?}
 // level: ok | info | warn | bad. action: {label, kind, args}
 
-import { installedVersions, latestMain, latestFor, compareMain, compareSubsystem, mainVersionOf, rowVersion } from './firmware.js?v=1796238591';
-import { parseEspVersion } from './receiver.js?v=1796238591';
-import { classifyChanged } from './settings.js?v=1796238591';
-import { hasTilt, tiltReading, judgeReading } from './tilt.js?v=1796238591';
+import { installedVersions, latestMain, latestFor, compareMain, compareSubsystem, mainVersionOf, rowVersion } from './firmware.js?v=1796242727';
+import { parseEspVersion } from './receiver.js?v=1796242727';
+import { classifyChanged } from './settings.js?v=1796242727';
+import { hasTilt, tiltReading, judgeReading } from './tilt.js?v=1796242727';
 
 const BT_TYPES = { 0: 'Bluetooth Classic (SPP)', 1: 'Bluetooth Low Energy', 2: 'Bluetooth Classic and Low Energy', 3: 'Off' };
 const STATES = { 0: 'ROVER', 1: 'BASE', 2: 'NTP', 3: 'BASE CASTER', 4: 'BASE ASSIST' };

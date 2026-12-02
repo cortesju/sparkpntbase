@@ -9,7 +9,7 @@
 // The unit only moves past 3 outdoors, with RTK FIX, while the pole is rocked. So one reading
 // indoors says whether the sensor works at all, and a watch outdoors says where it stops.
 
-import { sleep } from './receiver.js?v=1796238591';
+import { sleep } from './receiver.js?v=1796242727';
 
 export const TILT_WORDS = { 0: 'Sensor Not Found', 1: 'Off', 2: 'Not Running', 3: 'Ready', 4: 'First Step Done', 5: 'Tilt On', 6: 'Stopping' };
 
@@ -26,6 +26,7 @@ export function fixWord(raw) {
   const s = String(raw).trim();
   if (/rtk fix/i.test(s)) return 'RTK FIX';
   if (/rtk float/i.test(s)) return 'RTK FLOAT';
+  if (/ppp converging/i.test(s)) return 'PPP CONVERGING';
   if (/ppp/i.test(s)) return 'PPP';
   if (/dgps/i.test(s)) return 'DGNSS';
   if (/3d fix/i.test(s)) return 'GNSS';
@@ -33,7 +34,7 @@ export function fixWord(raw) {
   return s.toUpperCase();
 }
 
-const FIX_RANK = ['NO FIX', 'GNSS', 'DGNSS', 'PPP', 'RTK FLOAT', 'RTK FIX'];
+const FIX_RANK = ['NO FIX', 'GNSS', 'DGNSS', 'PPP CONVERGING', 'PPP', 'RTK FLOAT', 'RTK FIX'];
 
 export function fmtSpan(seconds) {
   const s = Math.round(seconds);

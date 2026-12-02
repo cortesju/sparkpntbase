@@ -1,19 +1,19 @@
 // Page wiring: connect, check, console, report, firmware.
 
-import { CONFIG } from './config.js?v=1796238591';
-import { SerialLink } from './link.js?v=1796238591';
-import { BleLink } from './ble.js?v=1796238591';
-import { SimLink } from './sim.js?v=1796238591';
-import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1796238591';
-import { runChecks, stateWord } from './checks.js?v=1796238591';
-import { classifyChanged } from './settings.js?v=1796238591';
-import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1796238591';
-import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan } from './tilt.js?v=1796238591';
+import { CONFIG } from './config.js?v=1796242727';
+import { SerialLink } from './link.js?v=1796242727';
+import { BleLink } from './ble.js?v=1796242727';
+import { SimLink } from './sim.js?v=1796242727';
+import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1796242727';
+import { runChecks, stateWord } from './checks.js?v=1796242727';
+import { classifyChanged } from './settings.js?v=1796242727';
+import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1796242727';
+import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan } from './tilt.js?v=1796242727';
 import {
   loadFirmwareList, latestMain, latestFor, rowVersion, fileUrl, downloadBinary, crc32, flashMain, loadEsptool,
   installedVersions, mainVersionOf, compareMain, compareSubsystem,
-} from './firmware.js?v=1796238591';
-import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1796238591';
+} from './firmware.js?v=1796242727';
+import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1796242727';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -42,11 +42,11 @@ function init() {
   state.sim = params.get('sim');
   state.simTilt = params.get('tilt');
   const bleOk = BleLink.supported() || !!state.sim;
+  const phone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || params.get('phone') === '1';
 
   if (!SerialLink.supported() && !state.sim) {
     const h = $('#browser-hint');
     h.classList.remove('hidden');
-    const phone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
     if (bleOk) {
       h.innerHTML = phone
         ? 'Phones cannot open USB ports, but this browser can connect over <b>Bluetooth</b>: use Connect Over Bluetooth. The cable needs a computer running Chrome or Edge.'
@@ -66,6 +66,7 @@ function init() {
     $('#btn-connect-ble').classList.remove('hidden');
     $('#ble-hint').classList.remove('hidden');
   }
+  if (phone && bleOk) phoneMode();
 
   $('#btn-connect').addEventListener('click', () => connect(false));
   $('#btn-connect-ble').addEventListener('click', connectBle);
@@ -114,6 +115,25 @@ function init() {
       if (state.port && ev.target === state.port) onLinkLost('The cable was unplugged.');
     });
   }
+}
+
+// A phone connects over Bluetooth. Chrome on Android does offer a serial port list, but wired
+// serial is not confirmed for these units on a phone, so the cable steps and button are left out.
+function phoneMode() {
+  document.body.classList.add('phone');
+  $('#hero-eyebrow').textContent = 'Check Your Unit Over Bluetooth';
+  $('#hero-title').innerHTML = 'Power On Your Unit.<br>We Will Take A Look.';
+  $('#hero-lede').textContent = 'Connect a SparkPNT receiver (TX2, Torch, FP series) or a SparkFun RTK unit to this phone over Bluetooth. This page reads the unit\'s status, points out anything that looks wrong, and prepares a report you can send to us.';
+  const steps = [
+    ['Power the unit on', 'Keep it within a few steps of this phone.'],
+    ['Close your survey app', 'The unit talks to one app at a time over Bluetooth.'],
+    ['Pick the unit\'s name', 'It starts with SparkPNT or SparkFun, followed by the model.'],
+  ];
+  $$('#hero-steps li').forEach((li, i) => { li.querySelector('b').textContent = steps[i][0]; li.querySelector('small').textContent = steps[i][1]; });
+  $('#btn-connect-ble').classList.remove('ghost');
+  $('#btn-connect-ble').classList.add('primary');
+  $('#phone-hint').classList.remove('hidden');
+  $('#works-in').textContent = 'Works in Chrome on Android. Everything runs in your browser; nothing leaves this phone until you send the report.';
 }
 
 // ---------------------------------------------------------------------------

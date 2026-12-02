@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=1796238058">
+  <link rel="stylesheet" href="css/style.css?v=1796242702">
 <!-- PNT Lab public build 2026-12-02. Client tracker and outreach research are not part of this site. -->
 </head>
 <body>
@@ -25,10 +25,10 @@
 <main>
   <!-- Not connected -->
   <section id="view-connect" class="hero">
-    <p class="eyebrow">Check Your Unit Over USB Or Bluetooth</p>
-    <h1>Plug In Your Unit.<br>We Will Take A Look.</h1>
-    <p class="lede">Connect a SparkPNT receiver (TX2, Torch, FP series) or a SparkFun RTK unit with a USB-C cable, or over Bluetooth. This page reads the unit's status, points out anything that looks wrong, gives you a simple way into its configuration menus, and prepares a report you can send to us.</p>
-    <ol class="steps-strip">
+    <p class="eyebrow" id="hero-eyebrow">Check Your Unit Over USB Or Bluetooth</p>
+    <h1 id="hero-title">Plug In Your Unit.<br>We Will Take A Look.</h1>
+    <p class="lede" id="hero-lede">Connect a SparkPNT receiver (TX2, Torch, FP series) or a SparkFun RTK unit with a USB-C cable, or over Bluetooth. This page reads the unit's status, points out anything that looks wrong, gives you a simple way into its configuration menus, and prepares a report you can send to us.</p>
+    <ol class="steps-strip" id="hero-steps">
       <li><span class="num">1</span><div><b>Power the unit on</b><small>The USB port alone does not start it on every model.</small></div></li>
       <li><span class="num">2</span><div><b>Plug in a USB-C cable</b><small>One with data lines; some charging cables carry power only.</small></div></li>
       <li><span class="num">3</span><div><b>Pick the port that ends in B</b><small>The unit shows two; <i>USB-Enhanced-SERIAL-B</i> is the one that talks.</small></div></li>
@@ -40,9 +40,10 @@
     </div>
     <p class="fine hidden" id="not-listed">Did the list not show your unit? <a href="#" id="btn-connect-any">My Unit Is Not Listed</a> shows every port on this computer.</p>
     <p class="fine hidden" id="ble-hint"><b>No cable, no driver, or a Mac?</b> Bluetooth reads the unit and makes the report with nothing to install: power the unit on, press Connect Over Bluetooth and pick its name. The menu console and the USB firmware update still need the cable.</p>
+    <p class="fine hidden" id="phone-hint">On a phone this page connects over Bluetooth. The USB cable, the menu console and the firmware update over USB need a computer running Chrome or Edge.</p>
     <div id="connect-error" class="notice error hidden"></div>
     <div id="browser-hint" class="notice info hidden"></div>
-    <p class="fine">Works in Chrome and Edge on Windows, macOS, Linux and ChromeOS. Everything runs in your browser; nothing leaves this computer until you send the report.</p>
+    <p class="fine" id="works-in">Works in Chrome and Edge on Windows, macOS, Linux and ChromeOS. Everything runs in your browser; nothing leaves this computer until you send the report.</p>
 
     <details id="drivers" class="drivers">
       <summary>Driver Help And Two Things That Look Like A Dead Unit</summary>
@@ -312,6 +313,6 @@
   <span class="sims">Try without a unit: <a href="?sim=tx2">TX2</a>, <a href="?sim=fpx">FPX-T with problems</a>, <a href="?sim=torch">Torch on old firmware</a>, <a href="?sim=tx2&via=ble">TX2 over Bluetooth</a></span>
 </footer>
 
-<script type="module" src="js/app.js?v=1796238591"></script>
+<script type="module" src="js/app.js?v=1796242727"></script>
 </body>
 </html>

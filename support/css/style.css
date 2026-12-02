@@ -284,3 +284,6 @@ label.check, .update-form label { font-weight: 400; margin: .4rem 0; display: fl
 .tilt-track li.done { color: var(--ok-text); border-color: var(--ok-text); }
 .tilt-track li.done::before { background: var(--ok-text); border-color: var(--ok-text); }
 #tilt-results .finding { margin-top: .6rem; }
+
+/* Phones connect over Bluetooth: the cable parts of the start screen do not apply */
+.phone #btn-connect, .phone #btn-connect-known, .phone #not-listed, .phone #ble-hint, .phone #browser-hint, .phone #drivers, .phone a[href="#drivers"] { display: none !important; }
