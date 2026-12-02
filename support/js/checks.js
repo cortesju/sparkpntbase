@@ -1,10 +1,10 @@
 // Diagnostic rules. Each finding: {id, level, title, detail, action?}
 // level: ok | info | warn | bad. action: {label, kind, args}
 
-import { installedVersions, latestMain, latestFor, compareMain, compareSubsystem, mainVersionOf, rowVersion } from './firmware.js?v=1796246564';
-import { parseEspVersion } from './receiver.js?v=1796246564';
-import { classifyChanged } from './settings.js?v=1796246564';
-import { hasTilt, tiltReading, judgeReading } from './tilt.js?v=1796246564';
+import { installedVersions, latestMain, latestFor, compareMain, compareSubsystem, mainVersionOf, rowVersion } from './firmware.js?v=1796247051';
+import { parseEspVersion } from './receiver.js?v=1796247051';
+import { classifyChanged } from './settings.js?v=1796247051';
+import { hasTilt, tiltReading, judgeReading } from './tilt.js?v=1796247051';
 
 const BT_TYPES = { 0: 'Bluetooth Classic (SPP)', 1: 'Bluetooth Low Energy', 2: 'Bluetooth Classic and Low Energy', 3: 'Off' };
 const STATES = { 0: 'ROVER', 1: 'BASE', 2: 'NTP', 3: 'BASE CASTER', 4: 'BASE ASSIST' };
@@ -155,7 +155,7 @@ export function runChecks(snap, fw) {
     } else if (st === 'RTK FIX') {
       add('fix', 'ok', `RTK FIX, about ${acc}, ${rover.siv} satellites`, 'Corrections are arriving and the position is centimeter level.');
     } else if (st === 'RTK FLOAT') {
-      add('fix', 'info', `RTK FLOAT, about ${acc}, ${rover.siv} satellites`, 'Corrections arrive and the solution is converging. Stay still with open sky; it usually fixes within a minute.');
+      add('fix', 'info', `RTK FLOAT, about ${acc}, ${rover.siv} satellites`, 'The solution is still converging. Stay still with open sky; it usually reaches RTK FIX within a minute while corrections keep arriving.');
     } else if (st === 'PPP') {
       add('fix', 'ok', `PPP converged, about ${acc}, ${rover.siv} satellites`, 'The receiver is using satellite-broadcast corrections (Galileo HAS or PointPerfect over L-band).');
     } else if (st === 'PPP CONVERGING') {

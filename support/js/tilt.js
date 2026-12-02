@@ -9,7 +9,7 @@
 // The unit only moves past 3 outdoors, with RTK FIX, while it is rocked. So one reading
 // indoors says whether the sensor works at all, and a watch outdoors says where it stops.
 
-import { sleep } from './receiver.js?v=1796246564';
+import { sleep } from './receiver.js?v=1796247051';
 
 export const TILT_WORDS = { 0: 'Sensor Not Found', 1: 'Off', 2: 'Not Running', 3: 'Ready', 4: 'First Step Done', 5: 'Tilt On', 6: 'Stopping' };
 
@@ -307,7 +307,7 @@ export function judgeTilt({ pre, summary, stopped = false, minFixSeconds = 30 })
       title: 'The unit never reached RTK FIX',
       detail: none
         ? `Tilt cannot start without RTK FIX, and no corrections reached the unit: the best state was ${s.bestFix || 'not reported'}. Start NTRIP in your survey app or check the base radio, then run the test again.`
-        : 'Tilt cannot start without RTK FIX. Corrections arrived, but the unit stayed at RTK FLOAT. Give it open sky and a minute to fix, then run the test again.',
+        : 'Tilt cannot start without RTK FIX, and the unit got only as far as RTK FLOAT. Check that corrections keep reaching it (survey app connected and NTRIP running, or the base radio on), give it open sky, then run the test again.',
     };
   }
   if (stopped && s.readyInFixSeconds < minFixSeconds) {

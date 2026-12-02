@@ -1,19 +1,19 @@
 // Page wiring: connect, check, console, report, firmware.
 
-import { CONFIG } from './config.js?v=1796246564';
-import { SerialLink } from './link.js?v=1796246564';
-import { BleLink } from './ble.js?v=1796246564';
-import { SimLink } from './sim.js?v=1796246564';
-import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1796246564';
-import { runChecks, stateWord } from './checks.js?v=1796246564';
-import { classifyChanged } from './settings.js?v=1796246564';
-import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1796246564';
-import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan, lastTiltState, tiltTimeline } from './tilt.js?v=1796246564';
+import { CONFIG } from './config.js?v=1796247051';
+import { SerialLink } from './link.js?v=1796247051';
+import { BleLink } from './ble.js?v=1796247051';
+import { SimLink } from './sim.js?v=1796247051';
+import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1796247051';
+import { runChecks, stateWord } from './checks.js?v=1796247051';
+import { classifyChanged } from './settings.js?v=1796247051';
+import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1796247051';
+import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan, lastTiltState, tiltTimeline } from './tilt.js?v=1796247051';
 import {
   loadFirmwareList, latestMain, latestFor, rowVersion, fileUrl, downloadBinary, crc32, flashMain, loadEsptool,
   installedVersions, mainVersionOf, compareMain, compareSubsystem,
-} from './firmware.js?v=1796246564';
-import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1796246564';
+} from './firmware.js?v=1796247051';
+import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1796247051';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -484,6 +484,15 @@ function updateLiveCard() {
   $('#dev-tilt-box').classList.toggle('hidden', !tilts);
   if (tilts) {
     $('#dev-tilt').textContent = tiltWord(state.tiltNow);
+    // Before the Tilt Test: say so when the unit has no RTK FIX, and what to do about it.
+    const fixNow = last && last.kind === 'rover' && Date.now() - last.t < 30000 ? stateWord(last.state) : null;
+    const warn = !state.busy && !!fixNow && fixNow !== 'RTK FIX';
+    $('#tilt-fix-warn').classList.toggle('hidden', !warn);
+    if (warn) {
+      $('#tilt-fix-warn').textContent = `The unit shows ${fixNow} right now, and tilt needs RTK FIX. ${isBle()
+        ? 'Switch on the base radio, or connect NTRIP on the unit, so corrections reach it.'
+        : 'Connect your survey app to the unit over Bluetooth and start NTRIP, so corrections reach it.'} You can press Start now: the test waits for RTK FIX before its clock starts.`;
+    }
     if (isBle() && !state.busy && !state.tiltPollBusy && Date.now() - state.tiltPolledAt > 5000 && Date.now() - (rx.lastWriteAt || 0) > 90000) pollTilt();
   }
 }
@@ -681,7 +690,7 @@ function renderTilt() {
     : 'Get corrections to the unit the way you normally do. Your survey app can stay connected over Bluetooth while this page uses the cable.';
   $('#tilt-li-start').textContent = ble
     ? 'Press Start and hold the pole upright and still. The clock only starts once this page shows RTK FIX.'
-    : 'Wait until your survey app shows RTK FIX, then press Start. The clock only starts once this page shows RTK FIX too.';
+    : 'Connecting the cable restarted the unit, so reconnect your survey app to it now. Wait until the app shows RTK FIX, then press Start. The clock only starts once this page shows RTK FIX too.';
   $('#tilt-li-rock').textContent = `Rock the ${ble ? 'pole' : 'unit'} back and forth ${ble ? '' : 'in your hands '}for five or six seconds at a steady pace, turn it a quarter turn, and rock again. The unit beeps once when the first step is done, and gives a longer beep when tilt is on.`;
   $('#tilt-cable-note').classList.toggle('hidden', ble);
   $('#btn-tilt-start').textContent = state.tiltTests.length ? 'Run The Tilt Test Again' : 'Start Tilt Test';
@@ -730,13 +739,15 @@ function tiltShow(s, info, samples) {
   const hold = tiltSeconds('holdSeconds');
   const fraction = info.waiting ? 0 : info.holdLeft !== null ? 1 - info.holdLeft / hold : Math.min(1, info.since / tiltSeconds('maxSeconds'));
   $('#tilt-bar').style.width = `${Math.round(fraction * 100)}%`;
+  // No RTK FIX is the one thing the person has to act on, so that line stands out.
+  $('#tilt-step-text').classList.toggle('tilt-warn', s.tilt !== 4 && s.tilt !== 5 && s.fix !== 'RTK FIX');
   if (s.tilt === 5) {
     tiltStep('Tilt Is On', `Keep moving the ${thing} the way you would while working. The page is checking that tilt stays on: ${Math.ceil(info.holdLeft)} s left.`);
   } else if (s.tilt === 4) {
     tiltStep('Step 3 Of 3: Keep Rocking', `The first step is done. Keep rocking the ${thing} until the longer beep.`);
   } else if (info.waiting) {
     const text = !s.fix ? 'The page cannot read the fix state yet. Hold the unit still under open sky.'
-      : s.fix === 'RTK FLOAT' ? 'Corrections are arriving and the unit shows RTK FLOAT. Hold it still until it reaches RTK FIX.'
+      : s.fix === 'RTK FLOAT' ? `The unit shows RTK FLOAT, not RTK FIX yet. Make sure corrections are still reaching it (${isBle() ? 'base radio on, or NTRIP connected on the unit' : 'survey app connected to the unit, NTRIP running'}), and hold it still.`
         : `No corrections are reaching the unit: it shows ${s.fix}. Start NTRIP in your survey app, or check the base radio.`;
     tiltStep('Step 1 Of 3: Getting RTK FIX', `${text} The clock has not started.`);
   } else if (s.fix && s.fix !== 'RTK FIX') {

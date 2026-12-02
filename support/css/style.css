@@ -287,3 +287,6 @@ label.check, .update-form label { font-weight: 400; margin: .4rem 0; display: fl
 
 /* Phones connect over Bluetooth: the cable parts of the start screen do not apply */
 .phone #btn-connect, .phone #btn-connect-known, .phone #not-listed, .phone #ble-hint, .phone #browser-hint, .phone #drivers, .phone a[href="#drivers"] { display: none !important; }
+
+.tilt-warn { color: var(--info-text); font-weight: 500; }
+#tilt-fix-warn { max-width: 46rem; }

@@ -1,8 +1,8 @@
 // Talks to the RTK Everywhere firmware over its USB console:
 // the serial configuration menus plus the $SP command line.
 
-import { CONFIG } from './config.js?v=1796246564';
-import { parseNmea } from './ble.js?v=1796246564';
+import { CONFIG } from './config.js?v=1796247051';
+import { parseNmea } from './ble.js?v=1796247051';
 
 export function spFrame(body) {
   let cs = 0;
