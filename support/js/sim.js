@@ -1,5 +1,7 @@
 // A simulated unit for trying the page without hardware. Same interface as SerialLink.
 // Open the page with ?sim=tx2, ?sim=fpx or ?sim=torch.
+// The FPX-T has a tilt sensor: add &tilt=works, stuck, nofix, half, drops, missing, off or
+// failed to try each outcome of the Tilt Test.
 
 const PROFILES = {
   tx2: {
@@ -78,8 +80,10 @@ const fwMenu = (p) => [
 // no menus, $SP sentences answered directly, NMEA GGA and GST once a second, and a restart
 // drops the link.
 export class SimLink {
-  constructor(profileName = 'tx2', via = 'usb') {
+  constructor(profileName = 'tx2', via = 'usb', tilt = 'works') {
     this.via = via;
+    this.tiltScenario = tilt || 'works';
+    this.tiltStarted = null;
     this.plugged = via !== 'ble';
     this.kind = via === 'ble' ? 'ble' : 'sim';
     this.sim = true;
@@ -107,6 +111,30 @@ export class SimLink {
   partial() { return this._buf; }
   // Battery test hook: the page tells the simulated unit when the charger goes in or out.
   plug(on) { this.plugged = !!on; }
+  // Tilt test hook: the page tells the simulated unit when the person walks outside.
+  tiltStart() { this.tiltStarted = Date.now(); }
+
+  // Fix state and tilt state for the chosen scenario, a few seconds apart instead of minutes.
+  _tiltNow() {
+    const p = this.profile;
+    const sc = this.tiltScenario;
+    if (!p.product.endsWith('-T')) return { fix: p.fixState, tilt: 0, enabled: true };
+    if (sc === 'missing') return { fix: p.fixState, tilt: 0, enabled: true };
+    if (sc === 'off') return { fix: p.fixState, tilt: 1, enabled: false };
+    if (sc === 'failed') return { fix: p.fixState, tilt: 1, enabled: true };
+    if (this.tiltStarted === null) return { fix: p.fixState, tilt: 3, enabled: true };
+    const e = (Date.now() - this.tiltStarted) / 1000;
+    if (sc === 'nofix') return { fix: 'RTK Float', tilt: 3, enabled: true };
+    let fix = e < 4 ? 'RTK Float' : 'RTK Fix';
+    let tilt = 3;
+    if (sc === 'half') tilt = e < 9 ? 3 : 4;
+    else if (sc === 'works') tilt = e < 9 ? 3 : e < 13 ? 4 : 5;
+    else if (sc === 'drops') {
+      tilt = e < 9 ? 3 : e < 13 ? 4 : e < 17 ? 5 : e < 23 ? 3 : 5;
+      if (e >= 17 && e < 20) fix = 'RTK Float';
+    }
+    return { fix, tilt, enabled: true };
+  }
 
   onLine(fn) { this._lineHandlers.add(fn); return () => this._lineHandlers.delete(fn); }
   onRaw(fn) { this._rawHandlers.add(fn); return () => this._rawHandlers.delete(fn); }
@@ -127,8 +155,9 @@ export class SimLink {
   _tick() {
     if (!this.connected) return;
     const p = this.profile;
+    const fixState = this._tiltNow().fix;
     if (this.via === 'ble') {
-      const q = { 'RTK Fix': 4, 'RTK Float': 5, 'DGPS Fix': 2, '3D Fix': 1 }[p.fixState] ?? 0;
+      const q = { 'RTK Fix': 4, 'RTK Float': 5, 'DGPS Fix': 2, '3D Fix': 1 }[fixState] ?? 0;
       const cs = (b) => { let c = 0; for (const ch of b) c ^= ch.charCodeAt(0); return c.toString(16).toUpperCase().padStart(2, '0'); };
       const gga = `GNGGA,150431.00,2723.12345,N,08232.12345,W,${p.mode === 'Rover' ? q : 1},${p.siv},0.8,12.3,M,-27.0,M,,`;
       const sd = (p.acc ? p.acc * (0.9 + Math.random() * 0.2) / 1.4142 : 0).toFixed(3);
@@ -139,7 +168,7 @@ export class SimLink {
     if (this.state !== 'idle') return;
     if (p.mode === 'Rover') {
       const acc = p.acc ? (p.acc * (0.9 + Math.random() * 0.2)).toFixed(3) : '0.000';
-      this._emit(`Rover Accuracy (m): ${acc}, SIV: ${p.siv} GNSS State: ${p.fixState || 'No Fix'}`);
+      this._emit(`Rover Accuracy (m): ${acc}, SIV: ${p.siv} GNSS State: ${fixState || 'No Fix'}`);
     } else {
       this._emit(`Base Mode - SIV: ${p.siv}`);
     }
@@ -299,7 +328,7 @@ export class SimLink {
       minElev: p.minElev || 10,
       minCN0: 6,
       dynamicModel: 0,
-      antennaHeight: 0,
+      antennaHeight: 1800,
       profileNumber: 0,
       enableGnssToUsbSerial: 0,
       enableAutoFirmwareUpdate: 0,
@@ -313,7 +342,9 @@ export class SimLink {
     if (!p.old) v.batteryChargingPercentPerHour = this.plugged ? (p.chargeRate ?? 22) : -3;
     if (!p.old) {
       v.gnssFirmwareVersion = p.gnssVersion;
-      v.tiltState = p.product.endsWith('-T') ? 3 : 0;
+      const tilt = this._tiltNow();
+      v.tiltState = tilt.tilt;
+      if (p.product.endsWith('-T')) v.enableTiltCompensation = tilt.enabled ? 1 : 0;
     }
     if (p.lora) v.loraFirmwareVersionStr = p.lora;
     return v;

@@ -1,18 +1,19 @@
 // Page wiring: connect, check, console, report, firmware.
 
-import { CONFIG } from './config.js?v=1794855123';
-import { SerialLink } from './link.js?v=1794855123';
-import { BleLink } from './ble.js?v=1794855123';
-import { SimLink } from './sim.js?v=1794855123';
-import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1794855123';
-import { runChecks, stateWord } from './checks.js?v=1794855123';
-import { classifyChanged } from './settings.js?v=1794855123';
-import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1794855123';
+import { CONFIG } from './config.js?v=1796238591';
+import { SerialLink } from './link.js?v=1796238591';
+import { BleLink } from './ble.js?v=1796238591';
+import { SimLink } from './sim.js?v=1796238591';
+import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1796238591';
+import { runChecks, stateWord } from './checks.js?v=1796238591';
+import { classifyChanged } from './settings.js?v=1796238591';
+import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1796238591';
+import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan } from './tilt.js?v=1796238591';
 import {
   loadFirmwareList, latestMain, latestFor, rowVersion, fileUrl, downloadBinary, crc32, flashMain, loadEsptool,
   installedVersions, mainVersionOf, compareMain, compareSubsystem,
-} from './firmware.js?v=1794855123';
-import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1794855123';
+} from './firmware.js?v=1796238591';
+import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1796238591';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -21,6 +22,7 @@ const state = {
   link: null, rx: null, port: null, snap: null, findings: [], fw: null, fwError: null,
   busy: false, tab: 'check', liveTimer: null, sim: null, expectingRestart: false,
   batteryTests: [], battBaseline: null, battStop: false, battPlug: null,
+  tiltTests: [], tiltStop: false, simTilt: null,
 };
 
 const isBle = () => !!state.rx?.direct;
@@ -38,6 +40,7 @@ function init() {
 
   const params = new URLSearchParams(location.search);
   state.sim = params.get('sim');
+  state.simTilt = params.get('tilt');
   const bleOk = BleLink.supported() || !!state.sim;
 
   if (!SerialLink.supported() && !state.sim) {
@@ -79,6 +82,8 @@ function init() {
   $('#btn-batt-start').addEventListener('click', () => runBatteryTest());
   $('#btn-batt-stop').addEventListener('click', () => { state.battStop = true; if (state.battPlug) state.battPlug(); });
   $('#btn-batt-next').addEventListener('click', () => { if (state.battPlug) state.battPlug(); });
+  $('#btn-tilt-start').addEventListener('click', () => runTiltTest());
+  $('#btn-tilt-stop').addEventListener('click', () => { state.tiltStop = true; });
   $$('#tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   $$('.key').forEach((b) => b.addEventListener('click', () => quickKey(b.dataset.key)));
   $('#term-form').addEventListener('submit', onTermSubmit);
@@ -130,6 +135,8 @@ function attach(link, port) {
   renderChanged();
   state.batteryTests = []; state.battBaseline = null;
   renderBattery();
+  state.tiltTests = [];
+  renderTilt();
   startLiveCard();
 }
 
@@ -175,7 +182,7 @@ async function connectBle() {
     let link;
     let device;
     if (state.sim) {
-      link = new SimLink(state.sim, 'ble');
+      link = new SimLink(state.sim, 'ble', state.simTilt);
       device = await link.requestPort();
     } else {
       link = new BleLink();
@@ -210,7 +217,7 @@ async function connect(allPorts) {
     let link;
     let port;
     if (state.sim) {
-      link = new SimLink(state.sim);
+      link = new SimLink(state.sim, 'usb', state.simTilt);
       port = await link.requestPort();
     } else {
       link = new SerialLink();
@@ -323,6 +330,7 @@ function setBusy(on, text = '', { quiet = false } = {}) {
   $('#progress').classList.toggle('hidden', !on || quiet);
   if (on && !quiet) setStage(text);
   $('#btn-batt-start').disabled = on;
+  $('#btn-tilt-start').disabled = on;
   $$('.key').forEach((b) => { b.disabled = on; });
   $('#btn-recheck').disabled = on;
   $('#btn-flash').disabled = on || !$('#fw-ack').checked;
@@ -356,6 +364,7 @@ async function runCheck() {
   try {
     state.snap = await (isBle() ? state.rx.bleCheck((t) => setStage(t)) : state.rx.fullCheck((t) => setStage(t)));
     state.snap.batteryTests = state.batteryTests;
+    state.snap.tiltTests = state.tiltTests;
     rerunChecks();
     renderDeviceCard();
   } catch (e) {
@@ -395,6 +404,7 @@ function rerunChecks() {
   if (!state.snap) return;
   state.findings = runChecks(state.snap, state.fw);
   renderFindings();
+  renderTilt();
   renderVersions();
   refreshReport();
 }
@@ -595,6 +605,124 @@ async function runBatteryTest() {
     $('#batt-setup').classList.remove('hidden');
     setBusy(false);
     renderBattery();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tilt test: does tilt compensation start, and if not, where does it stop?
+
+function tiltSeconds(key) {
+  const s = CONFIG.tiltTest[key];
+  if (!state.link?.sim) return s;
+  return { maxSeconds: 30, holdSeconds: 4, fixEverySeconds: 6, minFixSeconds: 10 }[key];
+}
+
+function renderTilt() {
+  const show = !!state.snap && hasTilt(state.snap);
+  $('#tilt-test').classList.toggle('hidden', !show);
+  if (!show) return;
+  const ble = isBle();
+  $('#tilt-li-where').textContent = ble
+    ? 'Take the unit outside on its pole, under open sky, and keep this phone or computer within a few steps so Bluetooth stays connected.'
+    : 'Take the unit outside on its pole, under open sky, and keep the laptop plugged in with the USB cable.';
+  $('#tilt-li-corr').textContent = ble
+    ? 'Get corrections to the unit from your base radio, or from the unit\'s own NTRIP client over WiFi. While this page is connected over Bluetooth, your survey app may not be able to connect to the unit.'
+    : 'Get corrections to the unit the way you normally do. Your survey app can stay connected over Bluetooth while this page uses the cable.';
+  $('#btn-tilt-start').textContent = state.tiltTests.length ? 'Run The Tilt Test Again' : 'Start Tilt Test';
+  // When the check itself shows why tilt cannot start, there is nothing to watch outdoors.
+  const read = judgeReading(tiltReading(state.snap));
+  const settled = !!read?.stops;
+  $('#tilt-settled').classList.toggle('hidden', !settled);
+  $('#tilt-settled').textContent = settled ? `There is no need to take this unit outside. The check already shows why tilt cannot start: ${read.title.replace(/^The /, 'the ')}.` : '';
+  $('#tilt-setup').classList.toggle('hidden', settled);
+  const box = $('#tilt-results');
+  box.innerHTML = '';
+  for (const run of [...state.tiltTests].reverse()) {
+    const s = run.summary;
+    const bits = [];
+    if (s?.answered) {
+      bits.push(`Watched for ${fmtSpan(s.seconds)}`);
+      if (s.fixKnown) bits.push(`RTK FIX for ${fmtSpan(s.rtkFixSeconds)}`);
+      if (s.firstRockedAt !== null) bits.push(`first step after ${fmtSpan(s.firstRockedAt)}`);
+      if (s.firstOnAt !== null) bits.push(`tilt on after ${fmtSpan(s.firstOnAt)}`);
+    }
+    if (run.cut) bits.push(`the test ended early because ${run.cut}`);
+    const card = findingCard({ level: run.verdict.level, title: run.verdict.title, detail: run.verdict.detail });
+    if (bits.length) { const p = document.createElement('p'); p.className = 'fine'; p.textContent = `${bits.join(', ')}.`; card.querySelector('div:last-child').appendChild(p); }
+    box.appendChild(card);
+  }
+}
+
+function tiltStep(title, text) {
+  if ($('#tilt-step').textContent !== title) $('#tilt-step').textContent = title;
+  if ($('#tilt-step-text').textContent !== text) $('#tilt-step-text').textContent = text;
+}
+
+function tiltShow(s, fraction, samples) {
+  $('#tilt-bar').style.width = `${Math.round(fraction * 100)}%`;
+  const rocked = samples.some((x) => x.tilt === 4 || x.tilt === 5);
+  const on = samples.some((x) => x.tilt === 5);
+  $('#tilt-t1').classList.toggle('done', rocked || samples.some((x) => x.fix === 'RTK FIX'));
+  $('#tilt-t2').classList.toggle('done', rocked);
+  $('#tilt-t3').classList.toggle('done', on);
+  $('#tilt-now-fix').textContent = s.fix || 'Not Reported';
+  $('#tilt-now-state').textContent = tiltWord(s.tilt);
+  $('#tilt-now-time').textContent = fmtSpan((s.t - samples[0].t) / 1000);
+  if (s.tilt === 5) tiltStep('Tilt Is On', 'Hold on for a few seconds while the page confirms that it stays on.');
+  else if (s.tilt === 4) tiltStep('Step 3 Of 3: Keep Rocking', 'The first step is done. Keep rocking the pole until the longer beep.');
+  else if (s.fix === 'RTK FIX') tiltStep('Step 2 Of 3: Rock The Pole', 'The unit has RTK FIX. Rock the pole back and forth for five or six seconds, turn it a quarter turn, and rock again.');
+  else tiltStep('Step 1 Of 3: Waiting For RTK FIX', s.fix ? `The unit shows ${s.fix}. Hold the pole upright and still until it reaches RTK FIX.` : 'Hold the pole upright and still until the unit reaches RTK FIX.');
+}
+
+async function runTiltTest() {
+  if (!state.rx || state.busy) return;
+  const ble = isBle();
+  const rx = state.rx;
+  const msg = $('#tilt-message');
+  msg.textContent = '';
+  state.tiltStop = false;
+  setBusy(true, '', { quiet: true });
+  // A phone that locks its screen drops the Bluetooth link, so keep the screen on.
+  let lock = null;
+  try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not available */ }
+  $('#tilt-setup').classList.add('hidden');
+  $('#tilt-run').classList.remove('hidden');
+  $('#tilt-bar').style.width = '0%';
+  for (const id of ['#tilt-t1', '#tilt-t2', '#tilt-t3']) $(id).classList.remove('done');
+  for (const id of ['#tilt-now-fix', '#tilt-now-state', '#tilt-now-time']) $(id).textContent = '-';
+  tiltStep('Reading The Tilt Sensor', 'Asking the unit for its tilt state.');
+  const run = { link: ble ? 'bluetooth' : 'usb', startedAt: new Date().toISOString(), pre: null, summary: null, samples: [], stopped: false };
+  const finish = () => {
+    run.stopped = state.tiltStop || !!run.cut;
+    if (run.samples.length) run.summary = summarizeTilt(run.samples);
+    run.verdict = judgeTilt({ ...run, minFixSeconds: tiltSeconds('minFixSeconds') });
+    state.tiltTests.push(run);
+    if (state.snap) { state.snap.tiltTests = state.tiltTests; rerunChecks(); }
+  };
+  try {
+    if (state.link.sim) state.link.tiltStart();
+    run.pre = await readTilt(rx, tiltReading(state.snap).base);
+    const settled = run.pre.state === null || run.pre.base || judgeReading(run.pre)?.stops;
+    if (!settled) {
+      await watchTilt(rx, {
+        ble, samples: run.samples,
+        maxSeconds: tiltSeconds('maxSeconds'), holdSeconds: tiltSeconds('holdSeconds'), fixEvery: tiltSeconds('fixEverySeconds'),
+        onSample: tiltShow, shouldStop: () => state.tiltStop,
+      });
+    }
+    finish();
+  } catch (e) {
+    // Keep what was seen before the link went away: it is still evidence.
+    if (run.pre && run.samples.length >= 5) { run.cut = e instanceof NoAnswerError ? 'the unit stopped answering' : e.message; finish(); }
+    else msg.textContent = `The tilt test stopped: ${e.message}.`;
+    if (e instanceof NoAnswerError) offerReconnect();
+  } finally {
+    if (lock) { try { await lock.release(); } catch { /* already released */ } }
+    if (!ble && state.rx === rx) { try { await rx.exitMenu(); } catch { /* the unit went away */ } }
+    $('#tilt-run').classList.add('hidden');
+    $('#tilt-setup').classList.remove('hidden');
+    setBusy(false);
+    renderTilt();
   }
 }
 

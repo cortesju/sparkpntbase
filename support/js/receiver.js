@@ -1,8 +1,8 @@
 // Talks to the RTK Everywhere firmware over its USB console:
 // the serial configuration menus plus the $SP command line.
 
-import { CONFIG } from './config.js?v=1794855123';
-import { parseNmea } from './ble.js?v=1794855123';
+import { CONFIG } from './config.js?v=1796238591';
+import { parseNmea } from './ble.js?v=1796238591';
 
 export function spFrame(body) {
   let cs = 0;
@@ -57,6 +57,7 @@ export const CLI_KEYS = [
   ['enableGnssToUsbSerial', 'NMEA on USB'],
   ['enableAutoFirmwareUpdate', 'Automatic updates'],
   // csvUrl is left out on purpose: the firmware's 200 byte reply buffer overflows on it.
+  ['enableTiltCompensation', 'Tilt compensation'],
   ['tiltState', 'Tilt state'],
   ['enablePrintRoverAccuracy', 'Live status lines'],
   ['loraSerialInteractionTimeout', 'LoRa console timeout (s)'],

@@ -273,3 +273,14 @@ label.check, .update-form label { font-weight: 400; margin: .4rem 0; display: fl
 .batt-now dd { margin: 0; font: 600 1.1rem Archivo, Arial, sans-serif; color: var(--ink); }
 .batt-run .btn { margin-right: 1rem; }
 #batt-results .finding { margin-top: .6rem; }
+
+/* Tilt test */
+.tilt-head { margin: 1rem 0 .25rem; font-size: 1rem; color: var(--ink); }
+.tilt-steps { padding-left: 1.25rem; margin: .5rem 0 1rem; max-width: 46rem; }
+.tilt-steps li { margin-bottom: .45rem; }
+.tilt-track { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; margin: .75rem 0 .5rem; }
+.tilt-track li { display: flex; align-items: center; gap: .4rem; padding: .3rem .75rem; border: 1px solid var(--line); border-radius: 9999px; background: #fff; color: var(--muted); font-size: .85rem; font-weight: 500; }
+.tilt-track li::before { content: ""; width: .55rem; height: .55rem; border-radius: 50%; border: 1.5px solid var(--line); }
+.tilt-track li.done { color: var(--ok-text); border-color: var(--ok-text); }
+.tilt-track li.done::before { background: var(--ok-text); border-color: var(--ok-text); }
+#tilt-results .finding { margin-top: .6rem; }

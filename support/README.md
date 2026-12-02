@@ -23,6 +23,7 @@ js/link.js        Web Serial link
 js/ble.js         Web Bluetooth link ($SP command channel + NMEA from the data channel)
 js/settings.js    Changed Settings: factory lists per model, plain names, defaults
 js/battery.js     Battery Test: sampling, summary and verdict
+js/tilt.js        Tilt: what the tilt state means, the outdoor Tilt Test and its verdict
 js/receiver.js    menu driving, $SP commands, parsers
 js/checks.js      diagnostic rules
 js/firmware.js    firmware list, version compare, esptool-js flash
@@ -86,6 +87,36 @@ last third of a step. Each run goes into the findings and into the report with e
 Measured on an FPM-T (October 2026 build): a computer USB port charges at about 9% per hour.
 Not visible to the page: battery health, cycle count, temperature, the charger chip's fault code
 and the voltage agreed with a USB-C charger. The firmware does not expose them.
+
+## Tilt
+
+Units with a tilt sensor (names ending in -T, and the Torch) report a tilt state number through
+`$SPGET,tiltState`:
+
+| State | Meaning |
+|---|---|
+| 0 | No tilt sensor on record. The unit looks for the sensor once and saves the answer. |
+| 1 | Off: `enableTiltCompensation` is off, or the sensor did not answer its setup at start. |
+| 3 | Ready: set up, waiting for RTK FIX and for the pole to be rocked. |
+| 4 | First step done (one beep). |
+| 5 | Correcting: tilt is on (a longer beep, then a short beep every 10 seconds). |
+
+The check turns that number into a finding. States 0 and 1 settle the question indoors.
+
+The Tilt Test on the Check tab is for state 3 and up, and runs outdoors. It watches the tilt state
+and the fix state for up to five minutes and ends early once tilt has stayed on for 15 seconds.
+Over Bluetooth both come once a second: the tilt state from the command channel, the fix state
+from GGA. Over USB the tilt state comes from command mode once a second, and the fix state from
+the status line the unit prints only while its menu is closed, so the page leaves the menu for a
+moment every 15 seconds to read it. The verdict says which step was reached: no RTK FIX, RTK FIX
+but no first step, first step only, tilt on, or tilt on and dropped. The run goes into the
+findings and the report with every change of state.
+
+Try the outcomes on the simulated FPX-T with `?sim=fpx&tilt=works`, `stuck`, `nofix`, `half`,
+`drops`, `missing`, `off` or `failed` (add `&via=ble` for the Bluetooth path).
+
+Not visible to the page: the tilt sensor's own status word and its debug prints. The firmware
+does not expose those settings to the command line.
 
 ## Bluetooth path
 

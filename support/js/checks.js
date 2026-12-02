@@ -1,9 +1,10 @@
 // Diagnostic rules. Each finding: {id, level, title, detail, action?}
 // level: ok | info | warn | bad. action: {label, kind, args}
 
-import { installedVersions, latestMain, latestFor, compareMain, compareSubsystem, mainVersionOf, rowVersion } from './firmware.js?v=1794855123';
-import { parseEspVersion } from './receiver.js?v=1794855123';
-import { classifyChanged } from './settings.js?v=1794855123';
+import { installedVersions, latestMain, latestFor, compareMain, compareSubsystem, mainVersionOf, rowVersion } from './firmware.js?v=1796238591';
+import { parseEspVersion } from './receiver.js?v=1796238591';
+import { classifyChanged } from './settings.js?v=1796238591';
+import { hasTilt, tiltReading, judgeReading } from './tilt.js?v=1796238591';
 
 const BT_TYPES = { 0: 'Bluetooth Classic (SPP)', 1: 'Bluetooth Low Energy', 2: 'Bluetooth Classic and Low Energy', 3: 'Off' };
 const STATES = { 0: 'ROVER', 1: 'BASE', 2: 'NTP', 3: 'BASE CASTER', 4: 'BASE ASSIST' };
@@ -231,6 +232,13 @@ export function runChecks(snap, fw) {
     seen.add(run.charger);
     add(`battery-test-${seen.size}`, run.verdict.level, `Battery Test, ${run.charger}: ${run.verdict.title}`, run.verdict.detail);
   }
+  // Tilt: the newest test when one was run, otherwise what the check itself read
+  if (hasTilt(snap)) {
+    const run = (snap.tiltTests || []).slice(-1)[0];
+    const read = judgeReading(tiltReading(snap));
+    if (run) add('tilt', run.verdict.level, `Tilt Test: ${run.verdict.title}`, run.verdict.detail);
+    else if (read) add('tilt', read.level, read.title, read.detail);
+  }
   if (snap.changed?.rows?.length) {
     const n = classifyChanged(snap).changed.length;
     if (n) add('changed', 'note', `${n} changed setting${n > 1 ? 's' : ''}, listed under Changed Settings`, '');
@@ -245,6 +253,14 @@ export function runChecks(snap, fw) {
   nextOf('fix', (f.find((y) => y.id === 'fix')?.title || '').startsWith('NO FIX') ? 'Take the unit outside with a clear view of the sky.' : 'Check the corrections setup (WiFi, caster, account).');
   nextOf('sd', 'Insert a microSD card, or turn logging off.');
   nextOf('parser', 'Factory reset the unit from the Console tab, then run the check again.');
+  const tiltTitle = f.find((y) => y.id === 'tilt')?.title || '';
+  nextOf('tilt', /turned off/.test(tiltTitle) ? 'Turn Tilt Compensation on in the unit\'s settings.'
+    : /BASE mode/.test(tiltTitle) ? 'Switch the unit to rover, then run the Tilt Test again.'
+      : /No RTK FIX|could not be read/.test(tiltTitle) ? 'Get the unit to RTK FIX, then run the Tilt Test again.'
+        : /first step/.test(tiltTitle) ? 'Run the Tilt Test again and keep rocking the pole until the longer beep.'
+          : /sensor did not start|did not report/.test(tiltTitle) ? 'Restart the unit and run the check again.'
+            : /then dropped/.test(tiltTitle) ? 'Run the Tilt Test again once RTK FIX holds steady.'
+              : 'Send us the report so we can look at the tilt sensor.');
 
   const order = { bad: 0, warn: 1, info: 2, ok: 3, note: 4 };
   f.sort((a, b) => order[a.level] - order[b.level]);

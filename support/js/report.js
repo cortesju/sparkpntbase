@@ -1,11 +1,29 @@
 // Builds the support report, and the ways to get it to us.
 
-import { CONFIG } from './config.js?v=1794855123';
-import { CLI_KEYS } from './receiver.js?v=1794855123';
-import { installedVersions } from './firmware.js?v=1794855123';
-import { stateWord, formatUptime } from './checks.js?v=1794855123';
-import { classifyChanged } from './settings.js?v=1794855123';
-import { fmtRate } from './battery.js?v=1794855123';
+import { CONFIG } from './config.js?v=1796238591';
+import { CLI_KEYS } from './receiver.js?v=1796238591';
+import { installedVersions } from './firmware.js?v=1796238591';
+import { stateWord, formatUptime } from './checks.js?v=1796238591';
+import { classifyChanged } from './settings.js?v=1796238591';
+import { fmtRate } from './battery.js?v=1796238591';
+import { tiltWord, fmtSpan } from './tilt.js?v=1796238591';
+
+// The lines both report formats share for one tilt test.
+function tiltLines(run) {
+  const s = run.summary;
+  const pre = run.pre || {};
+  const out = [];
+  out.push(['Before', `tilt state ${pre.state ?? 'not reported'}${pre.state !== null && pre.state !== undefined ? ` (${tiltWord(pre.state)})` : ''}, Tilt Compensation ${pre.enabled === null || pre.enabled === undefined ? 'not reported' : pre.enabled ? 'on' : 'off'}, antenna height ${pre.antennaHeight ?? '-'} mm`]);
+  if (s?.answered) {
+    const spans = (o, word) => Object.entries(o).map(([k, v]) => `${word(k)} ${fmtSpan(v)}`).join(', ');
+    out.push(['Watched', `${fmtSpan(s.seconds)}${run.cut ? `, ended early because ${run.cut}` : run.stopped ? ', finished by hand' : ''}`]);
+    out.push(['Position', s.fixKnown ? spans(s.fixSeconds, (k) => k) : 'not reported during the test']);
+    out.push(['Tilt', spans(s.tiltSeconds, (k) => tiltWord(+k))]);
+    const step = (at, word) => (at === null ? `${word} not reached` : `${word} after ${fmtSpan(at)}`);
+    out.push(['Steps', `${step(s.firstFixAt, 'RTK FIX')}; ${step(s.firstRockedAt, 'first step')}; ${step(s.firstOnAt, 'tilt on')}${s.drops ? `; dropped ${s.drops} time${s.drops > 1 ? 's' : ''}` : ''}`]);
+  }
+  return out;
+}
 
 export function buildReport({ snap, findings, log, problem, contact, fw }) {
   const L = [];
@@ -98,6 +116,20 @@ export function buildReport({ snap, findings, log, problem, contact, fw }) {
         const row = (tag, s) => line(`    ${tag} +${String(Math.round((s.t - t0) / 1000)).padStart(3)} s  ${String(s.percent ?? '-').padStart(3)}%  ${s.voltage === null ? '-' : s.voltage.toFixed(2)} V  ${s.rate === null ? 'rate not reported' : `${s.rate}%/hr`}`);
         for (const s of run.samples.baseline) row('battery', s);
         for (const s of run.samples.plugged) row('charger', s);
+      }
+      line();
+    }
+    if (snap.tiltTests?.length) {
+      line('Tilt test');
+      line('-'.repeat(60));
+      for (const run of snap.tiltTests) {
+        line(`${run.startedAt}, connected over ${run.link === 'usb' ? 'USB' : 'Bluetooth'}`);
+        line(`  Result:        ${run.verdict.title}`);
+        if (run.verdict.detail) line(`                 ${run.verdict.detail}`);
+        for (const [k, v] of tiltLines(run)) line(`  ${`${k}:`.padEnd(14)} ${v}`);
+        for (const c of run.summary?.changes || []) {
+          line(`    +${String(c.at).padStart(4)} s  tilt ${c.tilt ?? '-'} ${tiltWord(c.tilt).padEnd(16)} ${(c.fix || 'position not reported').padEnd(10)}${c.siv !== null && c.siv !== undefined ? `  SIV ${c.siv}` : ''}`);
+        }
       }
       line();
     }
@@ -226,6 +258,9 @@ export async function buildReportHtml(inputs) {
       + `<td>${esc(run.baseline?.answered ? fmtRate(run.baseline.rate) : '-')}</td><td>${esc(p?.answered ? fmtRate(p.rate) : '-')}</td><td>${esc(nums)}</td>`
       + `<td><b>${esc(run.verdict.title)}</b>${run.verdict.detail ? `<small class="why plain">${esc(run.verdict.detail)}</small>` : ''}</td></tr>`;
   }).join('');
+  const tilt = (snap?.tiltTests || []).map((run) => `<table><tr><th>Result</th><td><b>${esc(run.verdict.title)}</b>${run.verdict.detail ? `<small class="why plain">${esc(run.verdict.detail)}</small>` : ''}</td></tr>`
+    + `<tr><th>When</th><td>${esc(new Date(run.startedAt).toLocaleString())}, over ${run.link === 'usb' ? 'USB' : 'Bluetooth'}</td></tr>`
+    + `${rowsKv(tiltLines(run))}</table>`).join('');
   const changed = (ch?.changed || []).map((r) => `<tr><th>${esc(r.label)}<code>${esc(r.name)}</code>${r.why ? `<small class="why">${esc(r.why)}</small>` : ''}</th><td>${esc(r.value)}</td><td>${esc(r.def ?? '-')}</td></tr>`).join('');
   const shipped = (ch?.shipped || []).map((r) => `<tr><th>${esc(r.label)}<code>${esc(r.name)}</code></th><td>${esc(r.value)}</td></tr>`).join('');
   const changedLead = !ch ? '' : !ch.supported ? '' : ch.hasFactoryList
@@ -291,6 +326,7 @@ ${shipped ? `<details><summary>Factory values the unit also lists (${ch.shipped.
 <ul class="findings">${findingItems || '<li><div>(no check was run)</div></li>'}</ul>
 ${battery ? `<h2>Battery Test</h2>
 <table class="changed battery"><tr><th class="head">Charger</th><td class="head">On Battery</td><td class="head">With Charger</td><td class="head">Level And Voltage</td><td class="head">Result</td></tr>${battery}</table>` : ''}
+${tilt ? `<h2>Tilt Test</h2>${tilt}` : ''}
 <h2>Firmware</h2>
 <table>${versions || '<tr><td>(not read)</td></tr>'}</table>
 <h2>System Status</h2>

@@ -32,6 +32,10 @@ export const CONFIG = {
   // Battery test: seconds on battery alone, seconds with the charger, seconds between readings.
   // The fuel gauge averages the current over about a minute, so the charger phase runs three.
   batteryTest: { baselineSeconds: 90, chargeSeconds: 180, everySeconds: 5 },
+  // Tilt test: the longest it watches, how long tilt must stay on to count as working, how
+  // often the page leaves the menu over USB to read the fix state, and how long the sensor must
+  // sit ready in RTK FIX before the test may say that tilt did not start.
+  tiltTest: { maxSeconds: 300, holdSeconds: 15, fixEverySeconds: 15, minFixSeconds: 30 },
 
   docs: {
     home: 'https://docs.sparkpnt.com',
