@@ -1,15 +1,15 @@
 // Builds the support report, and the ways to get it to us.
 
-import { CONFIG } from './config.js?v=1796243587';
-import { CLI_KEYS } from './receiver.js?v=1796243587';
-import { installedVersions } from './firmware.js?v=1796243587';
-import { stateWord, formatUptime } from './checks.js?v=1796243587';
-import { classifyChanged } from './settings.js?v=1796243587';
-import { fmtRate } from './battery.js?v=1796243587';
-import { tiltWord, fmtSpan } from './tilt.js?v=1796243587';
+import { CONFIG } from './config.js?v=1796246564';
+import { CLI_KEYS } from './receiver.js?v=1796246564';
+import { installedVersions } from './firmware.js?v=1796246564';
+import { stateWord, formatUptime } from './checks.js?v=1796246564';
+import { classifyChanged } from './settings.js?v=1796246564';
+import { fmtRate } from './battery.js?v=1796246564';
+import { tiltWord, fmtSpan, hasTilt, lastTiltState, tiltTimeline } from './tilt.js?v=1796246564';
 
 // The lines both report formats share for one tilt test.
-function tiltLines(run) {
+function tiltLines(run, snap) {
   const s = run.summary;
   const pre = run.pre || {};
   const out = [];
@@ -20,8 +20,10 @@ function tiltLines(run) {
     out.push(['Position', s.fixKnown ? spans(s.fixSeconds, (k) => k) : 'not reported during the test']);
     out.push(['Tilt', spans(s.tiltSeconds, (k) => tiltWord(+k))]);
     const step = (at, word) => (at === null ? `${word} not reached` : `${word} after ${fmtSpan(at)}`);
-    out.push(['Steps', `${step(s.firstFixAt, 'RTK FIX')}; ${step(s.firstRockedAt, 'first step')}; ${step(s.firstOnAt, 'tilt on')}${s.drops ? `; dropped ${s.drops} time${s.drops > 1 ? 's' : ''}` : ''}`]);
+    out.push(['Steps', `${step(s.firstFixAt, 'RTK FIX')}; ${step(s.firstRockedAt, 'first step')}; ${step(s.firstOnAt, 'tilt on')}${s.drops ? `; dropped ${s.drops} time${s.drops > 1 ? 's' : ''} (${(s.dropList || []).map((d) => `at ${fmtSpan(d.at)} with ${d.fix || 'the fix not read'}`).join(', ')})` : ''}`]);
   }
+  const versions = snap ? installedVersions(snap).map((v) => `${v.subsystem} ${v.version || '(unknown)'}`).join(', ') : '';
+  if (versions) out.push(['Versions', versions]);
   return out;
 }
 
@@ -37,6 +39,7 @@ export function buildReport({ snap, findings, log, problem, contact, fw }) {
   kv('Page version', CONFIG.siteVersion);
   kv('Browser', navigator.userAgent);
   kv('Connection', snap?.linkKind === 'sim' ? 'SIMULATED UNIT (not real hardware)' : snap?.via === 'ble' ? 'Bluetooth Low Energy (command channel)' : 'USB serial');
+  if (snap && hasTilt(snap)) kv('Tilt', tiltWord(lastTiltState(snap)));
   if (snap?.notRead?.length) kv('Not read over Bluetooth', snap.notRead.join(', '));
   line();
   line('Problem description');
@@ -126,7 +129,7 @@ export function buildReport({ snap, findings, log, problem, contact, fw }) {
         line(`${run.startedAt}, connected over ${run.link === 'usb' ? 'USB' : 'Bluetooth'}`);
         line(`  Result:        ${run.verdict.title}`);
         if (run.verdict.detail) line(`                 ${run.verdict.detail}`);
-        for (const [k, v] of tiltLines(run)) line(`  ${`${k}:`.padEnd(14)} ${v}`);
+        for (const [k, v] of tiltLines(run, snap)) line(`  ${`${k}:`.padEnd(14)} ${v}`);
         for (const c of run.summary?.changes || []) {
           line(`    +${String(c.at).padStart(4)} s  tilt ${c.tilt ?? '-'} ${tiltWord(c.tilt).padEnd(16)} ${(c.fix || 'position not reported').padEnd(10)}${c.siv !== null && c.siv !== undefined ? `  SIV ${c.siv}` : ''}`);
         }
@@ -260,7 +263,7 @@ export async function buildReportHtml(inputs) {
   }).join('');
   const tilt = (snap?.tiltTests || []).map((run) => `<table><tr><th>Result</th><td><b>${esc(run.verdict.title)}</b>${run.verdict.detail ? `<small class="why plain">${esc(run.verdict.detail)}</small>` : ''}</td></tr>`
     + `<tr><th>When</th><td>${esc(new Date(run.startedAt).toLocaleString())}, over ${run.link === 'usb' ? 'USB' : 'Bluetooth'}</td></tr>`
-    + `${rowsKv(tiltLines(run))}</table>`).join('');
+    + `${rowsKv(tiltLines(run, snap))}</table>${tiltTimeline(run)}`).join('');
   const changed = (ch?.changed || []).map((r) => `<tr><th>${esc(r.label)}<code>${esc(r.name)}</code>${r.why ? `<small class="why">${esc(r.why)}</small>` : ''}</th><td>${esc(r.value)}</td><td>${esc(r.def ?? '-')}</td></tr>`).join('');
   const shipped = (ch?.shipped || []).map((r) => `<tr><th>${esc(r.label)}<code>${esc(r.name)}</code></th><td>${esc(r.value)}</td></tr>`).join('');
   const changedLead = !ch ? '' : !ch.supported ? '' : ch.hasFactoryList
@@ -314,6 +317,7 @@ footer{margin-top:36px;border-top:1px solid #D9D9D9;padding-top:12px;font-size:1
 <div><small>Satellites</small>${esc(live ? live.siv : '-')}</div>
 <div><small>Accuracy</small>${esc(acc)}</div>
 <div><small>Battery</small>${esc(batt !== undefined && batt !== null ? `${batt}%` : '-')}</div>
+${snap && hasTilt(snap) ? `<div><small>Tilt</small>${esc(tiltWord(lastTiltState(snap)))}</div>` : ''}
 </div></div>
 <h2>Problem Description</h2>
 <div class="problem">${esc(problem?.trim() || '(not filled in)')}</div>

@@ -103,17 +103,23 @@ Units with a tilt sensor (names ending in -T, and the Torch) report a tilt state
 
 The check turns that number into a finding. States 0 and 1 settle the question indoors.
 
-The Tilt Test on the Check tab is for state 3 and up, and runs outdoors. It watches the tilt state
-and the fix state for up to five minutes and ends early once tilt has stayed on for 15 seconds.
+The Tilt Test on the Check tab is for state 3 and up, and runs outdoors. It first waits for RTK FIX
+(up to ten minutes, and says so when no corrections reach the unit), then watches for up to five
+minutes, and once tilt is on it keeps watching for 60 seconds and notes the fix state at every
+drop. Over the cable the unit cannot sit on a pole, so the person rocks it by hand, and its
+screen shows Serial Config while the test runs.
 Over Bluetooth both come once a second: the tilt state from the command channel, the fix state
 from GGA. Over USB the tilt state comes from command mode once a second, and the fix state from
 the status line the unit prints only while its menu is closed, so the page leaves the menu for a
 moment every 15 seconds to read it. The verdict says which step was reached: no RTK FIX, RTK FIX
 but no first step, first step only, tilt on, or tilt on and dropped. The run goes into the
-findings and the report with every change of state.
+findings and the report with every change of state and a timeline bar. The top card shows the
+tilt state too: asked again every five seconds over Bluetooth, from the last check or test over
+the cable. A "did not start" reading taken over the cable needs a power cycle and a second
+check, because connecting the cable restarts the unit and that restart can trip the sensor.
 
 Try the outcomes on the simulated FPX-T with `?sim=fpx&tilt=works`, `stuck`, `nofix`, `half`,
-`drops`, `missing`, `off` or `failed` (add `&via=ble` for the Bluetooth path).
+`drops`, `nocorr`, `missing`, `off` or `failed` (add `&via=ble` for the Bluetooth path).
 
 Not visible to the page: the tilt sensor's own status word and its debug prints. The firmware
 does not expose those settings to the command line.

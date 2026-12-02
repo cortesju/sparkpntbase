@@ -1,10 +1,10 @@
 // Diagnostic rules. Each finding: {id, level, title, detail, action?}
 // level: ok | info | warn | bad. action: {label, kind, args}
 
-import { installedVersions, latestMain, latestFor, compareMain, compareSubsystem, mainVersionOf, rowVersion } from './firmware.js?v=1796243587';
-import { parseEspVersion } from './receiver.js?v=1796243587';
-import { classifyChanged } from './settings.js?v=1796243587';
-import { hasTilt, tiltReading, judgeReading } from './tilt.js?v=1796243587';
+import { installedVersions, latestMain, latestFor, compareMain, compareSubsystem, mainVersionOf, rowVersion } from './firmware.js?v=1796246564';
+import { parseEspVersion } from './receiver.js?v=1796246564';
+import { classifyChanged } from './settings.js?v=1796246564';
+import { hasTilt, tiltReading, judgeReading } from './tilt.js?v=1796246564';
 
 const BT_TYPES = { 0: 'Bluetooth Classic (SPP)', 1: 'Bluetooth Low Energy', 2: 'Bluetooth Classic and Low Energy', 3: 'Off' };
 const STATES = { 0: 'ROVER', 1: 'BASE', 2: 'NTP', 3: 'BASE CASTER', 4: 'BASE ASSIST' };
@@ -256,9 +256,9 @@ export function runChecks(snap, fw) {
   const tiltTitle = f.find((y) => y.id === 'tilt')?.title || '';
   nextOf('tilt', /turned off/.test(tiltTitle) ? 'Turn Tilt Compensation on in the unit\'s settings.'
     : /BASE mode/.test(tiltTitle) ? 'Switch the unit to rover, then run the Tilt Test again.'
-      : /No RTK FIX|could not be read/.test(tiltTitle) ? 'Get the unit to RTK FIX, then run the Tilt Test again.'
+      : /never reached RTK FIX|could not be read/.test(tiltTitle) ? 'Get the unit to RTK FIX, then run the Tilt Test again.'
         : /first step/.test(tiltTitle) ? 'Run the Tilt Test again and keep rocking the pole until the longer beep.'
-          : /sensor did not start|did not report/.test(tiltTitle) ? 'Restart the unit and run the check again.'
+          : /sensor did not start|did not report/.test(tiltTitle) ? 'Turn the unit off and on with its power button, then run the check again.'
             : /then dropped/.test(tiltTitle) ? 'Run the Tilt Test again once RTK FIX holds steady.'
               : 'Send us the report so we can look at the tilt sensor.');
 

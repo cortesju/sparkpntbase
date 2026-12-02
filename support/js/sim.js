@@ -125,6 +125,7 @@ export class SimLink {
     if (this.tiltStarted === null) return { fix: p.fixState, tilt: 3, enabled: true };
     const e = (Date.now() - this.tiltStarted) / 1000;
     if (sc === 'nofix') return { fix: 'RTK Float', tilt: 3, enabled: true };
+    if (sc === 'nocorr') return { fix: '3D Fix', tilt: 3, enabled: true };
     let fix = e < 4 ? 'RTK Float' : 'RTK Fix';
     let tilt = 3;
     if (sc === 'half') tilt = e < 9 ? 3 : 4;

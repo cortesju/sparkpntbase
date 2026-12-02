@@ -89,6 +89,7 @@
         <div><dt>Satellites</dt><dd id="dev-siv">-</dd></div>
         <div><dt>Accuracy</dt><dd id="dev-acc">-</dd></div>
         <div><dt>Battery</dt><dd id="dev-batt">-</dd></div>
+        <div id="dev-tilt-box" class="hidden"><dt>Tilt</dt><dd id="dev-tilt">-</dd></div>
       </dl>
       <div class="device-actions">
         <button id="btn-recheck" class="btn small">Run Check Again</button>
@@ -155,16 +156,17 @@
 
       <div id="tilt-test" class="battery-test hidden">
         <h3>Tilt Test</h3>
-        <p class="muted">Tilt only starts outdoors, after the unit reaches RTK FIX and the pole is rocked. This test watches the unit while you do that and shows where it stops. It takes up to five minutes.</p>
+        <p class="muted">Tilt only starts outdoors, after the unit reaches RTK FIX and is rocked back and forth. This test watches the unit while you do that and shows where it stops. Its clock only starts once the unit has RTK FIX.</p>
         <p id="tilt-settled" class="hidden"></p>
         <div id="tilt-setup">
           <h4 class="tilt-head">Before You Start</h4>
           <ol class="tilt-steps">
             <li id="tilt-li-where"></li>
             <li id="tilt-li-corr"></li>
-            <li>Press Start and hold the pole upright and still until this page shows RTK FIX.</li>
-            <li>Rock the pole back and forth for five or six seconds at a steady pace, turn it a quarter turn, and rock again. The unit beeps once when the first step is done, and gives a longer beep when tilt is on.</li>
+            <li id="tilt-li-start"></li>
+            <li id="tilt-li-rock"></li>
           </ol>
+          <p id="tilt-cable-note" class="fine hidden">Over the cable the unit's screen shows Serial Config while the test runs, and the fix shown here can lag up to 15 seconds. Both are normal.</p>
           <button id="btn-tilt-start" class="btn ghost" type="button">Start Tilt Test</button>
         </div>
         <div id="tilt-run" class="batt-run hidden" aria-live="polite">
@@ -314,6 +316,6 @@
   <span class="sims">Try without a unit: <a href="?sim=tx2">TX2</a>, <a href="?sim=fpx">FPX-T with problems</a>, <a href="?sim=torch">Torch on old firmware</a>, <a href="?sim=tx2&via=ble">TX2 over Bluetooth</a></span>
 </footer>
 
-<script type="module" src="js/app.js?v=1796243587"></script>
+<script type="module" src="js/app.js?v=1796246564"></script>
 </body>
 </html>

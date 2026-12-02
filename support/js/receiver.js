@@ -1,8 +1,8 @@
 // Talks to the RTK Everywhere firmware over its USB console:
 // the serial configuration menus plus the $SP command line.
 
-import { CONFIG } from './config.js?v=1796243587';
-import { parseNmea } from './ble.js?v=1796243587';
+import { CONFIG } from './config.js?v=1796246564';
+import { parseNmea } from './ble.js?v=1796246564';
 
 export function spFrame(body) {
   let cs = 0;
@@ -376,6 +376,7 @@ export class Receiver {
 
   async set(name, value) {
     const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    this.lastWriteAt = Date.now();
     const r = await this.cli(`SPSET,${name},${value}`, new RegExp(`^\\$SPSET,${esc},(.*)\\*[0-9A-Fa-f]{2}$`));
     const p = parseReply(r.match[1]);
     if (p.error) throw new Error(`${name}: ${p.error}`);
@@ -383,6 +384,7 @@ export class Receiver {
   }
 
   async exe(cmd, timeout = 5000) {
+    this.lastWriteAt = Date.now();
     const r = await this.cli(`SPEXE,${cmd}`, new RegExp(`^\\$SPEXE,${cmd},(.*)\\*[0-9A-Fa-f]{2}$`), timeout);
     const p = parseReply(r.match[1]);
     if (p.error) throw new Error(`${cmd}: ${p.error}`);
