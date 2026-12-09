@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SparkPNT Set Geoid</title>
+  <meta name="description" content="Set the GEOID18 value inside a SparkPNT FPM, FPM-T or SXM-E receiver over the USB cable, so elevations in Field Maps and other apps match NAVD 88.">
+  <link rel="icon" href="../support/assets/sparkpnt-logo-black.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../support/css/style.css">
+  <style>
+    .geo-form { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; max-width: 34rem; margin: 1rem 0 .5rem; }
+    .geo-form label { display: block; font-weight: 500; color: var(--ink); margin-bottom: .25rem; }
+    .geo-form input { font: inherit; width: 100%; padding: .6rem .75rem; border: 1px solid #BDBDBD; border-radius: .375rem; }
+    .geo-form input::placeholder { color: #A3A3A3; font-style: italic; }
+    .geo-form input:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+    .geo-box { border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.5rem; max-width: 44rem; margin: 1.25rem 0; background: var(--light); }
+    .geo-box dl { display: grid; grid-template-columns: 12rem 1fr; gap: .4rem 1rem; margin: 0; }
+    .geo-box dt { color: var(--muted); } .geo-box dd { margin: 0; color: var(--ink); font-weight: 500; }
+    .geo-big { font-family: Archivo, Arial, sans-serif; font-size: 2rem; color: var(--ink); line-height: 1.1; }
+    .notice pre { white-space: pre-wrap; font-family: var(--mono); font-size: .8rem; margin: .5rem 0 0; }
+    .notice details { margin-top: .5rem; }
+    main section { max-width: 60rem; }
+  </style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><img src="../support/assets/sparkpnt-logo-black.svg" alt="SparkPNT"><span>Set Geoid</span></a>
+  <nav>
+    <a href="../support/">Device Support</a>
+    <a href="https://docs.sparkpnt.com" target="_blank" rel="noopener">Documentation</a>
+    <a href="https://www.sparkpnt.com/pages/customer-support" target="_blank" rel="noopener">Customer Support</a>
+  </nav>
+</header>
+
+<main>
+  <!-- Not connected -->
+  <section id="view-connect" class="hero">
+    <p class="eyebrow">For The FPM, FPM-T And SXM-E</p>
+    <h1>Fix Your Elevations.</h1>
+    <p class="lede">Elevations a few meters off? Connect your receiver and this page sets GEOID18 for your area.</p>
+    <ol class="steps-strip">
+      <li><span class="num">1</span><div><b>Power the receiver on</b><small>Give it 30 seconds to start.</small></div></li>
+      <li><span class="num">2</span><div><b>Plug in a USB-C cable</b><small>Some charging cables do not carry data.</small></div></li>
+      <li><span class="num">3</span><div><b>Pick a Septentrio port</b><small>Either of the two works.</small></div></li>
+    </ol>
+    <div class="cta-row">
+      <button id="btn-connect" class="btn primary">Connect The Receiver</button>
+    </div>
+    <p class="fine hidden" id="not-listed">Empty list? <a href="#" id="btn-connect-any">Show Every Port</a></p>
+    <div id="connect-error" class="notice error hidden"></div>
+    <div id="browser-hint" class="notice info hidden"></div>
+    <p class="fine">Works in Chrome and Edge on a computer.</p>
+  </section>
+
+  <!-- Connected -->
+  <section id="view-set" class="hero hidden">
+    <p class="eyebrow">Receiver Connected</p>
+    <h1>Where Do You Work?</h1>
+    <p class="lede">Enter a location in the middle of your work area.</p>
+    <div class="geo-box"><dl><dt>Geoid in the receiver now</dt><dd id="now-value">-</dd></dl></div>
+
+    <div class="geo-form">
+      <div><label for="lat">Latitude</label><input id="lat" inputmode="decimal" placeholder="for example 27.336"></div>
+      <div><label for="lon">Longitude (west is negative)</label><input id="lon" inputmode="decimal" placeholder="for example -82.531"></div>
+    </div>
+    <p class="fine" id="pos-source">Tip: right-click the spot in Google Maps to see its latitude and longitude.</p>
+    <div class="cta-row">
+      <button id="btn-lookup" class="btn ghost">Look Up GEOID18</button>
+      <button id="btn-here" class="btn ghost">Use This Computer's Location</button>
+    </div>
+    <div id="lookup-error" class="notice error hidden"></div>
+
+    <div id="result" class="geo-box hidden">
+      <div class="geo-big" id="result-value">-</div>
+      <div class="muted" id="result-where">-</div>
+    </div>
+    <div class="cta-row">
+      <button id="btn-set" class="btn primary" disabled>Set And Save In The Receiver</button>
+    </div>
+    <div id="set-error" class="notice error hidden"></div>
+    <p class="fine">For use with a state or local RTK network. <a href="https://www.sparkpnt.com/pages/customer-support" target="_blank" rel="noopener">Ask us</a> if you use another correction service.</p>
+    <p class="fine hidden" id="undo-row"><button id="btn-undo" class="linkish">Return To The Receiver Default</button></p>
+  </section>
+
+  <!-- Done -->
+  <section id="view-done" class="hero hidden">
+    <p class="eyebrow">Done</p>
+    <h1 id="done-title">The Geoid Is Set And Saved.</h1>
+    <div class="geo-box"><dl><dt>Geoid in the receiver now</dt><dd id="done-value">-</dd></dl></div>
+    <div id="done-next">
+      <p class="lede">Before the next job:</p>
+      <ol>
+        <li>Set the real antenna height in your collection app.</li>
+        <li>Check a point with a known elevation.</li>
+      </ol>
+      <p class="fine">This value is for one area. Set it again if your crews move to another one.</p>
+    </div>
+    <div class="cta-row">
+      <button id="btn-another" class="btn ghost">Set Another Receiver</button>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="geoid.js"></script>
+</body>
+</html>
