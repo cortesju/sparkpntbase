@@ -87,7 +87,7 @@ export function runChecks(snap, fw) {
           `The latest published ${v.chip} firmware is ${rowVersion(row)}. The firmware menu on the unit can check and update it over WiFi.`);
       } else if (cmp < 0) {
         add(`sub-${v.chip}`, 'warn', `${v.chip} firmware ${v.version} is behind ${rowVersion(row)}`,
-          `The ${subsystemWord(v.subsystem)} has newer firmware. The unit installs it itself over WiFi from the Update tab.`,
+          `The ${subsystemWord(v.subsystem)} has newer firmware. The unit installs it itself over WiFi from the Firmware tab.`,
           { label: 'Open Firmware', kind: 'tab', args: 'update' });
       } else {
         add(`sub-${v.chip}`, 'ok', `${v.chip} firmware ${v.version} is current`, '');
