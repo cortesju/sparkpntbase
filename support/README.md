@@ -1,17 +1,20 @@
 # SparkPNT Device Support
 
-A static web page that talks to SparkPNT and SparkFun RTK units over USB from the browser. It reads the unit's state, points out problems, gives a friendly way into the configuration menus, writes a support report, and updates firmware.
+A static web page that talks to SparkPNT and SparkFun RTK units from the browser, over USB or Bluetooth. It reads the unit's state, points out problems, lists the settings somebody changed, gives a friendly way into the configuration menus, and writes a support report.
 
-No build step, no server code. Chrome or Edge on a computer is required (Web Serial).
+Live at https://sparkpntbase.com/support/. Try it without a unit: add `?sim=tx2`, `?sim=fpx` or `?sim=torch` to the address.
+
+No build step, no server code. USB needs Chrome or Edge on a computer (Web Serial). Bluetooth also works in Chrome on Android (Web Bluetooth). Safari, Firefox, iPhone and iPad are not supported.
 
 ## What it does
 
 | Tab | What happens |
 | --- | --- |
-| Check | Opens the unit's serial menu, reads system status, the GNSS receiver, the firmware menu and about 35 settings over the `$SP` command line, watches the live position for 8 seconds, then lists findings with plain-language advice. |
+| Check | Opens the unit's serial menu, reads system status, the GNSS receiver, the firmware menu and about 35 settings over the `$SP` command line, watches the live position for 8 seconds, then lists findings with plain-language advice. Also holds the Battery Test and, on tilt units, the Tilt Test. |
+| Changed Settings | Every setting that differs from the model's factory values, with a plain name and what it does. |
 | Console | The unit's own menu with buttons for the common moves (main menu, system status, rover/base, Bluetooth on, restart, factory reset) and a line to type anything. |
-| Report | A text report with identity, versions, status, settings that differ from defaults, the findings and the console log. Download, copy, share, or open a prefilled email. Passwords and keys are blanked. |
-| Update | Installed versus latest versions from the SparkFun firmware list. Main (ESP32) firmware is written over USB with esptool-js. Receiver, LoRa and tilt firmware go through the unit's own WiFi update. |
+| Report | A text report with identity, versions, status, changed settings, the findings, test results and the console log. Download, copy, or open a prefilled email. Passwords and keys are blanked. |
+| Firmware | Installed versus latest versions from the SparkFun firmware list. Main (ESP32) firmware can be written over USB with esptool-js. Receiver, LoRa and tilt firmware go through the unit's own WiFi update. |
 
 ## Files
 
@@ -35,10 +38,10 @@ assets/           logo
 
 ## Run locally
 
-Any static server works. For example:
+Any static server works. From this folder, for example:
 
 ```bash
-python -m http.server 8110 -d device-support
+python -m http.server 8110
 ```
 
 Then open `http://localhost:8110/`. Web Serial needs `localhost` or HTTPS.
@@ -137,5 +140,7 @@ Connect Over Bluetooth uses Web Bluetooth (Chrome and Edge on Windows, macOS, Li
 - Verified on 22 Oct 2026 against a SparkPNT RTK Torch on firmware v3.4 (UM980 build 17548, LoRa 3.0.1, IMU 11.4.1): full check, console keys, mode switch.
 
 ## Firmware update over USB
+
+Not yet run to the end on a real unit. Treat it as untested.
 
 The page downloads the release listed first in `RTK-Everywhere-Variants.csv` from the SparkFun binaries repository, verifies size and CRC32, then writes `boot_app0.bin` at `0xE000` and the app at `0x10000` at 115200 baud (the CH342 bridge does not take 921600). The bootloader and partition table already on the unit are kept. The SparkFun uploader GUI remains the fallback for a unit that does not boot.
