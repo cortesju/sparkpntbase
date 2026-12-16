@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=1797448991">
+  <link rel="stylesheet" href="css/style.css?v=1797452518">
 <!-- PNT Lab public build 2026-12-16. Client tracker and outreach research are not part of this site. -->
 </head>
 <body>
@@ -302,7 +302,15 @@
         <input id="wifi-pass" type="password" placeholder="WiFi password" autocomplete="off">
         <button id="btn-wifi-update" class="btn">Update Over WiFi</button>
       </div>
-      <pre id="wifi-log" class="log hidden"></pre>
+      <div id="wifi-panel" class="update-panel hidden">
+        <p id="wifi-status" class="update-status"></p>
+        <ul id="wifi-parts" class="update-parts"></ul>
+        <div id="wifi-progress" class="bar hidden"><div id="wifi-bar"></div></div>
+      </div>
+      <details id="wifi-details" class="update-details hidden">
+        <summary>What The Unit Printed</summary>
+        <pre id="wifi-log" class="log"></pre>
+      </details>
 
       <h3>Manual Methods</h3>
       <ul class="links" id="manual-links"></ul>
@@ -316,6 +324,6 @@
   <span class="sims">Try without a unit: <a href="?sim=tx2">TX2</a>, <a href="?sim=fpx">FPX-T with problems</a>, <a href="?sim=torch">Torch on old firmware</a>, <a href="?sim=tx2&via=ble">TX2 over Bluetooth</a></span>
 </footer>
 
-<script type="module" src="js/app.js?v=1797451510"></script>
+<script type="module" src="js/app.js?v=1797452670"></script>
 </body>
 </html>

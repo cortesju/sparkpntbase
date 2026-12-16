@@ -18,6 +18,7 @@ const PROFILES = {
     bt: 'Low-Energy', name: 'SparkPNT FPX-T-896206', serial: '8962', deviceId: '896206AB3306', btType: 1,
     battery: 14, voltage: 3.62, sd: 'Offline', gnssLine: 'ZED firmware: HPG 2.00', moduleId: 'ZED-X20P', chip: 'ZED-X20P',
     subsystems: null, gnssVersion: 'HPG 2.00', fixState: '3D Fix', acc: 1.9, siv: 11,
+    updateTo: { from: '2.0', to: '2.10', line: 'ZED firmware: HPG 2.10', version: 'HPG 2.10' },
     ntrip: 1, caster: 'ntrip.example.net', mount: 'MOUNT1', wifi: '', resets: 31, uptime: 95, ntripStatus: 'Disconnected',
     chargeRate: -3,
     changed: [['enableEspNow', 'bool', 'true'], ['enableNtripClient', 'bool', 'true'], ['ntripClientCasterHost', 'char[50]', '"ntrip.example.net"'], ['minElev', 'uint8_t', '30'], ['dataPortBaud', 'uint32_t', '115200'], ['constellation_GLONASS', 'tUbxConst', '0']],
@@ -73,7 +74,8 @@ const gnssMenu = (p) => [
 const fwMenu = (p) => [
   '', 'Menu: Firmware Update', `Current firmware: ${p.version}`,
   'a) Automatic firmware updates: Disabled', 'c) Check for product firmware updates: Not requested',
-  'd) Enable developer options', 'P) Update to latest product specific firmware', 'q) Cancel check and update requests', 'x) Exit',
+  'd) Enable developer options', 'P) Update to latest product specific firmware', 'q) Cancel check and update requests',
+  `u) Run system update: ${p.updateRequested ? 'Requested' : 'Not Requested'}`, 'x) Exit',
 ];
 
 // Over "Bluetooth" (via = 'ble') the simulated unit behaves like the real command channel:
@@ -219,7 +221,7 @@ export class SimLink {
       else if (cmd === '1') { this.state = 'gnss'; this._emitAll(gnssMenu(p)); }
       else if (cmd === 'f') { this.state = 'firmware'; this._emitAll(fwMenu(p)); }
       else if (cmd === '+') { this.state = 'cli'; this._emit('COMMAND MODE'); }
-      else if (cmd === 'x') { this.state = 'idle'; }
+      else if (cmd === 'x') { this.state = 'idle'; if (p.updateRequested) this._runUpdate(); }
       else { this._emit(`Unknown choice: ${cmd}`); this._emitAll(menu(p)); }
       return;
     }
@@ -239,9 +241,34 @@ export class SimLink {
     if (s === 'gnss') { if (cmd === 'x') { this.state = 'main'; this._emitAll(menu(p)); } else this._emitAll(gnssMenu(p)); return; }
     if (s === 'firmware') {
       if (cmd === 'x') { this.state = 'main'; this._emitAll(menu(p)); }
-      else if (cmd === 'P' || cmd === 'c') { this._emit('Checking for firmware updates...'); setTimeout(() => { this._emit('ERROR: No Internet'); this._emitAll(fwMenu(p)); }, 1500); }
+      else if (cmd === 'P') { p.updateRequested = true; this._emitAll(fwMenu(p)); }
+      else if (cmd === 'q') { p.updateRequested = false; this._emitAll(fwMenu(p)); }
       else this._emitAll(fwMenu(p));
     }
+  }
+
+  // What a real unit prints for "P" once its menus are closed (FPX-T, firmware 3.5): it joins
+  // WiFi, writes each newer part and restarts. With no WiFi name saved it gives up.
+  _runUpdate() {
+    const p = this.profile;
+    p.updateRequested = false;
+    const say = (ms, lines) => setTimeout(() => { if (this.connected) this._emitAll([].concat(lines)); }, ms);
+    say(300, 'Scanning for WiFi...');
+    if (!p.wifi) {
+      say(2500, ['WiFi STA: No matching remote AP found!', 'Firmware update failed to connect to the network within 10000 mS, increase wifiConnectTimeoutMs', '$SPEXE,UPDATEFIRMWARE,ERROR,No Internet*15']);
+      return;
+    }
+    say(1500, `WiFi: Station online (${p.wifi}: 192.168.1.50)`);
+    const up = p.updateTo;
+    if (!up) { say(3000, 'No firmware was updated, not rebooting'); return; }
+    say(2500, [`GNSS (${p.chip}) entering bootloader mode...`, `GNSS (${p.chip}) updating from v${up.from} to v${up.to}`]);
+    for (let i = 1; i <= 20; i++) say(2500 + i * 200, `GNSS (${p.chip}) Update Progress: [${'#'.repeat(i)}${'-'.repeat(20 - i)}] ${i * 5}%`);
+    setTimeout(() => {
+      if (!this.connected) return;
+      p.gnssLine = up.line; p.gnssVersion = up.version; p.updateTo = null;
+      this._emitAll([`GNSS (${p.chip}) firmware update completed successfully`, 'Rebooting. Goodbye!']);
+      this._reboot();
+    }, 7000);
   }
 
   _reboot() {

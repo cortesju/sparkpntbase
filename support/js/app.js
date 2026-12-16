@@ -1,19 +1,19 @@
 // Page wiring: connect, check, console, report, firmware.
 
-import { CONFIG } from './config.js?v=1797451510';
-import { SerialLink } from './link.js?v=1797451510';
-import { BleLink } from './ble.js?v=1797451510';
-import { SimLink } from './sim.js?v=1797451510';
-import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1797451510';
-import { runChecks, stateWord } from './checks.js?v=1797451510';
-import { classifyChanged } from './settings.js?v=1797451510';
-import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1797451510';
-import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan, lastTiltState, tiltTimeline } from './tilt.js?v=1797451510';
+import { CONFIG } from './config.js?v=1797452670';
+import { SerialLink } from './link.js?v=1797452670';
+import { BleLink } from './ble.js?v=1797452670';
+import { SimLink } from './sim.js?v=1797452670';
+import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1797452670';
+import { runChecks, stateWord } from './checks.js?v=1797452670';
+import { classifyChanged } from './settings.js?v=1797452670';
+import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1797452670';
+import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan, lastTiltState, tiltTimeline } from './tilt.js?v=1797452670';
 import {
   loadFirmwareList, latestMain, latestFor, rowVersion, fileUrl, downloadBinary, crc32, flashMain, loadEsptool,
   installedVersions, mainVersionOf, compareMain, compareSubsystem,
-} from './firmware.js?v=1797451510';
-import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1797451510';
+} from './firmware.js?v=1797452670';
+import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1797452670';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -1328,11 +1328,79 @@ async function onFlash() {
   }
 }
 
-function wifiLog(text) {
+// The WiFi update shows a short status, one row per part and a bar. Everything the unit
+// prints goes to a folded log underneath: on an FPX-T one update is about 400 lines.
+const PART_NAMES = { IMU: 'Tilt sensor', LORA: 'LoRa radio', GNSS: 'Receiver', ESP32: 'Main firmware', SOC: 'Main firmware' };
+let wifiParts = new Map();
+
+function wifiRaw(text) {
   const el = $('#wifi-log');
-  el.classList.remove('hidden');
+  $('#wifi-details').classList.remove('hidden');
   el.textContent += text + '\n';
   el.scrollTop = el.scrollHeight;
+}
+
+// A message from this page. kind 'ok' or 'bad' marks the final result.
+function wifiLog(text, kind = null) {
+  $('#wifi-panel').classList.remove('hidden');
+  const st = $('#wifi-status');
+  st.className = kind === 'ok' ? 'notice ok' : kind === 'bad' ? 'notice error' : 'update-status';
+  st.textContent = text;
+  if (kind) $('#wifi-progress').classList.add('hidden');
+  wifiRaw(text);
+}
+
+function wifiReset() {
+  wifiParts = new Map();
+  $('#wifi-log').textContent = '';
+  $('#wifi-parts').innerHTML = '';
+  $('#wifi-progress').classList.add('hidden');
+  $('#wifi-bar').style.width = '0%';
+}
+
+function wifiPart(sub, chip, change) {
+  const key = sub.toUpperCase();
+  let p = wifiParts.get(key);
+  if (!p) {
+    const li = document.createElement('li');
+    li.innerHTML = '<span><b></b> <span class="ver"></span></span><span class="state"></span>';
+    $('#wifi-parts').appendChild(li);
+    p = { li, name: PART_NAMES[key] || sub, pct: 0 };
+    li.querySelector('b').textContent = `${p.name} (${chip})`;
+    wifiParts.set(key, p);
+  }
+  if (change.from) p.li.querySelector('.ver').textContent = `${change.from} to ${change.to}`;
+  if (change.pct !== undefined) p.pct = change.pct;
+  if (change.done) { p.li.className = 'done'; p.li.querySelector('.state').textContent = 'Done'; return; }
+  if (change.failed) { p.li.className = 'failed'; p.li.querySelector('.state').textContent = 'Failed'; return; }
+  p.li.querySelector('.state').textContent = `${p.pct}%`;
+  $('#wifi-progress').classList.remove('hidden');
+  $('#wifi-bar').style.width = `${p.pct}%`;
+  const st = $('#wifi-status');
+  st.className = 'update-status';
+  st.textContent = `Writing the ${p.name.toLowerCase()} firmware. Keep the unit on and connected.`;
+}
+
+// A line the unit printed: always kept in the folded log, shown above only when it says
+// something a person needs.
+function wifiUnit(l) {
+  wifiRaw(l);
+  const say = (t) => { const st = $('#wifi-status'); st.className = 'update-status'; st.textContent = t; };
+  let m;
+  if (/^Scanning for WiFi/.test(l)) say('The unit is looking for the WiFi network.');
+  else if ((m = /^WiFi: Station online \(([^:]+): (?!0\.0\.0\.0)/.exec(l))) say(`The unit is on WiFi (${m[1]}) and is checking for newer firmware.`);
+  else if ((m = /^(\w+) \(([^)]+)\) updating from v?(\S+) to v?(\S+)/.exec(l))) wifiPart(m[1], m[2], { from: m[3], to: m[4] });
+  else if ((m = /^(\w+) \(([^)]+)\) Update Progress: \[[#-]*\] (\d+)%/.exec(l))) wifiPart(m[1], m[2], { pct: +m[3] });
+  else if ((m = /^(\w+) \(([^)]+)\) firmware update completed successfully/.exec(l))) wifiPart(m[1], m[2], { done: true });
+  else if ((m = /^(\w+) \(([^)]+)\) firmware update failed!/.exec(l))) wifiPart(m[1], m[2], { failed: true });
+  else if (/^Rebooting/.test(l)) { say('Every part is written. The unit is restarting.'); $('#wifi-progress').classList.add('hidden'); }
+}
+
+// Last line of an update: what the check that just ran found installed.
+function wifiDone() {
+  const t = nowInstalled();
+  const read = /^Installed now/.test(t);
+  wifiLog(read ? `Update finished. ${t}` : t, read ? 'ok' : 'bad');
 }
 
 async function onWifiUpdate() {
@@ -1342,7 +1410,7 @@ async function onWifiUpdate() {
   const pass = $('#wifi-pass').value;
   showTab('update');
   setBusy(true, 'Asking the unit to update over WiFi');
-  $('#wifi-log').textContent = '';
+  wifiReset();
   let wifiTimeoutWas = null;
   try {
     if (ssid) {
@@ -1350,6 +1418,7 @@ async function onWifiUpdate() {
       await rx.set('wifiNetwork_0SSID', ssid);
       await rx.set('wifiNetwork_0Password', pass);
       await rx.save();
+      $('#wifi-pass').value = ''; // it is on the unit now; no reason to keep it on screen
     }
     if (isBle()) { await wifiUpdateOverBle(rx); return; }
     await rx.goSub('f', /^Menu: Firmware Update/);
@@ -1379,7 +1448,7 @@ async function onWifiUpdate() {
     await sleep(700);
     await rx.send('x\r');
     rx.inMenu = false; rx.inCli = false;
-    wifiLog('Update requested. The unit connects to WiFi, downloads and writes each newer part. This can take 10 minutes or more.');
+    wifiLog('Update requested. The unit joins WiFi, then downloads and writes each newer part. This can take 10 minutes or more.');
     // The unit lists every part before it writes anything, and a part that needs nothing reads
     // "firmware is current" in that list. Only the unit's closing lines end the wait: it restarts
     // when it wrote something, and says "not rebooting" when it wrote nothing or a part failed.
@@ -1400,7 +1469,7 @@ async function onWifiUpdate() {
       let ended = false;
       let noStart = false;
       for (const l of lines) {
-        wifiLog(l);
+        wifiUnit(l);
         if (/update completed successfully|updated successfully/i.test(l)) wrote = true;
         if (/firmware update failed!/i.test(l)) partFailed = true;
         if (/not rebooting|All subsystems up to date|No new firmware available/i.test(l)) ended = true;
@@ -1415,11 +1484,11 @@ async function onWifiUpdate() {
     }
     const restarted = !!state.rx && rx.rebootSeen;
     if (outcome === 'done') wifiLog(restarted ? 'The unit restarted after the update.' : 'The update finished.');
-    else if (outcome === 'failed' && slowWifi && !wrote) wifiLog('The unit did not get online in time, so nothing was updated. Check the WiFi name and password, and that it is a 2.4 GHz network with internet, then press Update Over WiFi again.');
-    else if (outcome === 'failed') wifiLog('The unit could not complete the update. The most common cause is no internet on the WiFi network, or a 5 GHz only network; the unit needs 2.4 GHz.');
-    else if (outcome === 'current') wifiLog('Nothing newer was found for this unit.');
-    else if (outcome === 'lost') wifiLog('The connection was lost while waiting.');
-    else wifiLog('No clear outcome was seen in 20 minutes. The Console tab shows everything the unit printed.');
+    else if (outcome === 'failed' && slowWifi && !wrote) wifiLog('The unit did not get online in time, so nothing was updated. Check the WiFi name and password, and that it is a 2.4 GHz network with internet, then press Update Over WiFi again.', 'bad');
+    else if (outcome === 'failed') wifiLog('The unit could not complete the update. The most common cause is no internet on the WiFi network, or a 5 GHz only network; the unit needs 2.4 GHz.', 'bad');
+    else if (outcome === 'current') wifiLog('Nothing newer was found for this unit.', 'ok');
+    else if (outcome === 'lost') wifiLog('The connection was lost while waiting.', 'bad');
+    else wifiLog('No clear outcome was seen in 20 minutes. The Console tab shows everything the unit printed.', 'bad');
     if (state.rx) {
       state.rx.inMenu = false; state.rx.inCli = false;
       if (restarted) await sleep(6000);
@@ -1435,14 +1504,15 @@ async function onWifiUpdate() {
       // Read the unit again whenever something may have been written, so the table above and
       // the unit card show what is installed now and not what was there before the update.
       if (outcome === 'done' || outcome === null || wrote) {
+        const failedText = outcome === 'failed' ? $('#wifi-status').textContent : null;
         wifiLog('Checking the unit again.');
         setBusy(false);
         await runCheck();
-        wifiLog(nowInstalled());
+        if (failedText) wifiLog(`${failedText} ${nowInstalled()}`, 'bad'); else wifiDone();
       }
     }
   } catch (e) {
-    wifiLog(`Could not start the update: ${e.message}`);
+    wifiLog(`Could not start the update: ${e.message}`, 'bad');
   } finally {
     setBusy(false);
   }
@@ -1481,10 +1551,10 @@ async function wifiUpdateOverBle(rx) {
     if (state.link !== link) { outcome = 'lost'; break; }
     for (const l of rx.linesSince(lastShown)) {
       const m = /ESPUPDATEPROGRESS,"?(\d+)"?/.exec(l);
-      if (m) wifiLog(`Main firmware ${m[1]}% written`);
-      else if (/ERROR/i.test(l)) { wifiLog(l); outcome = outcome || 'failed'; }
-      else if (/CURRENT|No new firmware|up to date/i.test(l)) { wifiLog(l); outcome = outcome || 'current'; }
-      else wifiLog(l);
+      if (m) wifiPart('ESP32', 'ESP32', { pct: +m[1] });
+      else if (/ERROR/i.test(l)) { wifiUnit(l); outcome = outcome || 'failed'; }
+      else if (/CURRENT|No new firmware|up to date/i.test(l)) { wifiUnit(l); outcome = outcome || 'current'; }
+      else wifiUnit(l);
     }
     lastShown = rx.log.length;
     if (!link.connected) { outcome = 'restarted'; break; }
@@ -1506,16 +1576,16 @@ async function wifiUpdateOverBle(rx) {
       try { await link.open(device); ok = true; } catch { await sleep(5000); }
     }
     state.expectingRestart = false;
-    if (ok) { wifiLog('Reconnected. Checking the unit again.'); setBusy(false); await runCheck(); wifiLog(nowInstalled()); }
+    if (ok) { wifiLog('Reconnected. Checking the unit again.'); setBusy(false); await runCheck(); wifiDone(); }
     else onLinkLost('The unit did not come back over Bluetooth. Press Connect Over Bluetooth again once it has started.');
     return;
   }
   state.expectingRestart = false;
-  if (outcome === 'done') { wifiLog('The receiver update finished. Checking the unit again.'); setBusy(false); await runCheck(); wifiLog(nowInstalled()); }
-  else if (outcome === 'failed') wifiLog('The unit could not complete the update. The most common cause is no internet on the WiFi network, or a 5 GHz only network; the unit needs 2.4 GHz.');
-  else if (outcome === 'current') wifiLog('Nothing newer was found for this unit.');
-  else if (outcome === 'lost') wifiLog('The connection was lost while waiting.');
-  else { wifiLog('No clear outcome was seen in 15 minutes. Checking the unit again.'); setBusy(false); await runCheck(); wifiLog(nowInstalled()); }
+  if (outcome === 'done') { wifiLog('The receiver update finished. Checking the unit again.'); setBusy(false); await runCheck(); wifiDone(); }
+  else if (outcome === 'failed') wifiLog('The unit could not complete the update. The most common cause is no internet on the WiFi network, or a 5 GHz only network; the unit needs 2.4 GHz.', 'bad');
+  else if (outcome === 'current') wifiLog('Nothing newer was found for this unit.', 'ok');
+  else if (outcome === 'lost') wifiLog('The connection was lost while waiting.', 'bad');
+  else { wifiLog('No clear outcome was seen in 15 minutes. Checking the unit again.'); setBusy(false); await runCheck(); wifiDone(); }
 }
 
 // One line for the update logs: what the check that just ran read from the unit.

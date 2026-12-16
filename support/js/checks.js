@@ -1,10 +1,10 @@
 // Diagnostic rules. Each finding: {id, level, title, detail, action?}
 // level: ok | info | warn | bad. action: {label, kind, args}
 
-import { installedVersions, latestMain, latestFor, compareMain, compareSubsystem, mainVersionOf, rowVersion } from './firmware.js?v=1797451510';
-import { parseEspVersion } from './receiver.js?v=1797451510';
-import { classifyChanged } from './settings.js?v=1797451510';
-import { hasTilt, tiltReading, judgeReading } from './tilt.js?v=1797451510';
+import { installedVersions, latestMain, latestFor, compareMain, compareSubsystem, mainVersionOf, rowVersion } from './firmware.js?v=1797452670';
+import { parseEspVersion } from './receiver.js?v=1797452670';
+import { classifyChanged } from './settings.js?v=1797452670';
+import { hasTilt, tiltReading, judgeReading } from './tilt.js?v=1797452670';
 
 const BT_TYPES = { 0: 'Bluetooth Classic (SPP)', 1: 'Bluetooth Low Energy', 2: 'Bluetooth Classic and Low Energy', 3: 'Off' };
 const STATES = { 0: 'ROVER', 1: 'BASE', 2: 'NTP', 3: 'BASE CASTER', 4: 'BASE ASSIST' };
@@ -146,32 +146,32 @@ export function runChecks(snap, fw) {
     const sivs = snap.live.filter((l) => l.kind === 'rover').map((l) => l.siv);
     const maxSiv = Math.max(...sivs);
     const hasAcc = rover.accuracy !== null && rover.accuracy !== undefined && !Number.isNaN(rover.accuracy);
-    const acc = hasAcc ? `${rover.beyond ? 'more than ' : ''}${rover.accuracy} ${rover.units}` : 'accuracy not reported';
+    const acc = hasAcc ? `${rover.beyond ? 'more than' : 'about'} ${rover.accuracy} ${rover.units}` : 'accuracy not reported';
     if (st === 'NO FIX' && maxSiv < 4) {
       add('fix', 'warn', `NO FIX, ${maxSiv} satellites in view`,
         'The antenna sees almost no sky. Indoors this is expected; outside, hold the unit upright with a clear view of the sky and give it a minute.');
     } else if (st === 'NO FIX') {
       add('fix', 'info', `NO FIX with ${maxSiv} satellites in view`, 'Satellites are tracked but no position yet. Usually a few more seconds outdoors fixes this.');
     } else if (st === 'RTK FIX') {
-      add('fix', 'ok', `RTK FIX, about ${acc}, ${rover.siv} satellites`, 'Corrections are arriving and the position is centimeter level.');
+      add('fix', 'ok', `RTK FIX, ${acc}, ${rover.siv} satellites`, 'Corrections are arriving and the position is centimeter level.');
     } else if (st === 'RTK FLOAT') {
-      add('fix', 'info', `RTK FLOAT, about ${acc}, ${rover.siv} satellites`, 'The solution is still converging. Stay still with open sky; it usually reaches RTK FIX within a minute while corrections keep arriving.');
+      add('fix', 'info', `RTK FLOAT, ${acc}, ${rover.siv} satellites`, 'The solution is still converging. Stay still with open sky; it usually reaches RTK FIX within a minute while corrections keep arriving.');
     } else if (st === 'PPP') {
-      add('fix', 'ok', `PPP converged, about ${acc}, ${rover.siv} satellites`, 'The receiver is using satellite-broadcast corrections (Galileo HAS or PointPerfect over L-band).');
+      add('fix', 'ok', `PPP converged, ${acc}, ${rover.siv} satellites`, 'The receiver is using satellite-broadcast corrections (Galileo HAS or PointPerfect over L-band).');
     } else if (st === 'PPP CONVERGING') {
-      add('fix', 'info', `PPP CONVERGING, about ${acc}, ${rover.siv} satellites`, 'The receiver is converging on satellite-broadcast corrections (Galileo HAS or PointPerfect over L-band). With open sky this takes several minutes and ends at decimeter level or better.');
+      add('fix', 'info', `PPP CONVERGING, ${acc}, ${rover.siv} satellites`, 'The receiver is converging on satellite-broadcast corrections (Galileo HAS or PointPerfect over L-band). With open sky this takes several minutes and ends at decimeter level or better.');
     } else {
       // GNSS or DGNSS: no corrections being used
       if (ntripOn && !/\bConnected\b/i.test(ntripStatus)) {
-        add('fix', 'warn', `${st}, about ${acc}: the NTRIP client is set up but not connected`,
+        add('fix', 'warn', `${st}, ${acc}: the NTRIP client is set up but not connected`,
           `Caster ${ntripHost || '(none)'}. ${wifi ? `The unit expects WiFi network "${wifi}".` : 'No WiFi network is saved, and the NTRIP client needs one.'} Check the network, caster address, user and mount point.`);
       } else if (ntripOn && !ntripHost) {
         add('fix', 'warn', `${st}: NTRIP is enabled with no caster address`, 'Enter the caster host, port, mount point and credentials, or get corrections from a phone app instead.');
       } else if (!ntripOn && !pp) {
-        add('fix', 'info', `${st}, about ${acc}: no corrections configured on the unit`,
+        add('fix', 'info', `${st}, ${acc}: no corrections configured on the unit`,
           'Without corrections the unit stays at meter level. Corrections can come from a phone app over Bluetooth (for example SparkPNT Link with an NTRIP or PointPerfect account), or be configured on the unit itself.');
       } else {
-        add('fix', 'info', `${st}, about ${acc}`, 'Corrections are configured but not applied yet. Give it a minute outdoors; if it stays like this, the correction source is the thing to check.');
+        add('fix', 'info', `${st}, ${acc}`, 'Corrections are configured but not applied yet. Give it a minute outdoors; if it stays like this, the correction source is the thing to check.');
       }
     }
   } else if (base) {

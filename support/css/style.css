@@ -247,6 +247,19 @@ label.check, .update-form label { font-weight: 400; margin: .4rem 0; display: fl
 .update-form { display: grid; gap: .5rem; max-width: 560px; margin-bottom: 1rem; }
 .bar { height: 10px; background: var(--line); border-radius: 9999px; overflow: hidden; max-width: 560px; margin: .5rem 0; }
 .bar div { height: 100%; width: 0; background: var(--red); transition: width .2s linear; }
+.update-panel { background: var(--light); border-radius: .5rem; padding: .85rem 1rem; max-width: 560px; margin-bottom: .5rem; }
+.update-status { margin: 0; color: var(--ink); font-weight: 500; }
+.update-panel .notice { margin: 0; font-weight: 500; }
+.update-parts { list-style: none; margin: .6rem 0 0; padding: 0; }
+.update-parts:empty { display: none; }
+.update-parts li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem 0; border-top: 1px solid var(--line); font-size: .95rem; }
+.update-parts li b { font-weight: 500; color: var(--ink); }
+.update-parts li .state { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.update-parts li.done .state { color: var(--ok-text); font-weight: 500; }
+.update-parts li.failed .state { color: var(--bad-text); font-weight: 500; }
+.update-panel .bar { margin: .6rem 0 .1rem; max-width: none; }
+.update-details { margin-bottom: 1rem; }
+.update-details summary { cursor: pointer; font-size: .85rem; color: var(--muted); padding: .25rem 0; }
 .log { background: var(--light); border-radius: .5rem; padding: .75rem 1rem; font: .8rem/1.35 var(--mono); max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
 .links { padding-left: 1.25rem; }
 .links li { margin-bottom: .4rem; }
