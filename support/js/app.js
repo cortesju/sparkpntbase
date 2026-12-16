@@ -1,19 +1,19 @@
 // Page wiring: connect, check, console, report, firmware.
 
-import { CONFIG } from './config.js?v=1797449160';
-import { SerialLink } from './link.js?v=1797449160';
-import { BleLink } from './ble.js?v=1797449160';
-import { SimLink } from './sim.js?v=1797449160';
-import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1797449160';
-import { runChecks, stateWord } from './checks.js?v=1797449160';
-import { classifyChanged } from './settings.js?v=1797449160';
-import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1797449160';
-import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan, lastTiltState, tiltTimeline } from './tilt.js?v=1797449160';
+import { CONFIG } from './config.js?v=1797451510';
+import { SerialLink } from './link.js?v=1797451510';
+import { BleLink } from './ble.js?v=1797451510';
+import { SimLink } from './sim.js?v=1797451510';
+import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1797451510';
+import { runChecks, stateWord } from './checks.js?v=1797451510';
+import { classifyChanged } from './settings.js?v=1797451510';
+import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1797451510';
+import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan, lastTiltState, tiltTimeline } from './tilt.js?v=1797451510';
 import {
   loadFirmwareList, latestMain, latestFor, rowVersion, fileUrl, downloadBinary, crc32, flashMain, loadEsptool,
   installedVersions, mainVersionOf, compareMain, compareSubsystem,
-} from './firmware.js?v=1797449160';
-import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1797449160';
+} from './firmware.js?v=1797451510';
+import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1797451510';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -146,10 +146,11 @@ function phoneMode() {
 // ---------------------------------------------------------------------------
 // Connect and disconnect
 
-function attach(link, port) {
+function attach(link, port, rx = null) {
   state.link = link;
   state.port = port;
-  state.rx = new Receiver(link);
+  // A second Receiver on the same link would print every console line twice.
+  state.rx = rx || new Receiver(link);
   state.rx.onLog(appendTerm);
   link.onClose((e) => onLinkLost(e ? 'The connection dropped.' : 'The port closed.'));
   $('#view-connect').classList.add('hidden');
@@ -292,9 +293,7 @@ async function connectKnown() {
         await link.close();
         continue;
       }
-      attach(link, port);
-      state.rx = rx;
-      rx.onLog(appendTerm);
+      attach(link, port, rx);
       for (const e of rx.log) appendTerm(e);
       await runCheck();
       return;
@@ -884,7 +883,7 @@ function showTab(name) {
   state.tab = name;
   $$('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
   $$('.panel').forEach((p) => p.classList.toggle('hidden', p.id !== `panel-${name}`));
-  if (name === 'console') $('#term-in').focus();
+  if (name === 'console') { const term = $('#term'); term.scrollTop = term.scrollHeight; $('#term-in').focus(); }
   if (name === 'report') refreshReport();
 }
 
@@ -1344,6 +1343,7 @@ async function onWifiUpdate() {
   showTab('update');
   setBusy(true, 'Asking the unit to update over WiFi');
   $('#wifi-log').textContent = '';
+  let wifiTimeoutWas = null;
   try {
     if (ssid) {
       wifiLog(`Saving WiFi network "${ssid}" on the unit`);
@@ -1359,8 +1359,26 @@ async function onWifiUpdate() {
       showTab('console');
       return;
     }
+    // The unit gives up when WiFi is not ready within its own timeout. Seen on an FPX-T set to
+    // 10 seconds: it joined the network and still gave up. Allow a minute, put it back after.
+    try {
+      const wt = await rx.get('wifiConnectTimeoutMs');
+      if (!wt.error && +wt.value > 0 && +wt.value < 60000) {
+        await rx.set('wifiConnectTimeoutMs', 60000);
+        wifiTimeoutWas = +wt.value;
+        wifiLog(`Giving the unit 60 seconds to join WiFi for this update (it was set to ${Math.round(wifiTimeoutWas / 1000)}).`);
+      }
+      await rx.exitCli();
+    } catch { /* firmware without this setting */ }
+    await rx.goSub('f', /^Menu: Firmware Update/); // reading the setting left the firmware menu
     const from = rx.log.length;
     await rx.send('P\r');
+    // The request only marks the update as wanted. The unit starts it once its menus are closed.
+    await sleep(700);
+    await rx.send('x\r');
+    await sleep(700);
+    await rx.send('x\r');
+    rx.inMenu = false; rx.inCli = false;
     wifiLog('Update requested. The unit connects to WiFi, downloads and writes each newer part. This can take 10 minutes or more.');
     // The unit lists every part before it writes anything, and a part that needs nothing reads
     // "firmware is current" in that list. Only the unit's closing lines end the wait: it restarts
@@ -1372,6 +1390,7 @@ async function onWifiUpdate() {
     let outcome = null;
     let wrote = false;
     let partFailed = false;
+    let slowWifi = false;
     while (Date.now() - t0 < 20 * 60 * 1000) {
       await sleep(1000);
       if (!state.rx) { outcome = 'lost'; break; }
@@ -1385,6 +1404,7 @@ async function onWifiUpdate() {
         if (/update completed successfully|updated successfully/i.test(l)) wrote = true;
         if (/firmware update failed!/i.test(l)) partFailed = true;
         if (/not rebooting|All subsystems up to date|No new firmware available/i.test(l)) ended = true;
+        if (/failed to connect to the network within/i.test(l)) slowWifi = true;
         if (/No Internet|failed to connect to the network|Failed to get version number|Network not available|server not available|OTA failed/i.test(l)) noStart = true;
       }
       if (rx.rebootSeen) { outcome = 'done'; break; }
@@ -1395,6 +1415,7 @@ async function onWifiUpdate() {
     }
     const restarted = !!state.rx && rx.rebootSeen;
     if (outcome === 'done') wifiLog(restarted ? 'The unit restarted after the update.' : 'The update finished.');
+    else if (outcome === 'failed' && slowWifi && !wrote) wifiLog('The unit did not get online in time, so nothing was updated. Check the WiFi name and password, and that it is a 2.4 GHz network with internet, then press Update Over WiFi again.');
     else if (outcome === 'failed') wifiLog('The unit could not complete the update. The most common cause is no internet on the WiFi network, or a 5 GHz only network; the unit needs 2.4 GHz.');
     else if (outcome === 'current') wifiLog('Nothing newer was found for this unit.');
     else if (outcome === 'lost') wifiLog('The connection was lost while waiting.');
@@ -1402,7 +1423,15 @@ async function onWifiUpdate() {
     if (state.rx) {
       state.rx.inMenu = false; state.rx.inCli = false;
       if (restarted) await sleep(6000);
-      else { try { await rx.send('x\r'); await rx.exitMenu(); } catch { /* ignore */ } }
+      if (wifiTimeoutWas !== null) {
+        try {
+          await rx.set('wifiConnectTimeoutMs', wifiTimeoutWas);
+          await rx.exitCli();
+          await rx.exitMenu();
+          wifiLog(`WiFi wait time put back to ${Math.round(wifiTimeoutWas / 1000)} seconds.`);
+        } catch { wifiLog('The WiFi wait time could not be put back; the unit keeps 60 seconds.'); }
+        wifiTimeoutWas = null;
+      }
       // Read the unit again whenever something may have been written, so the table above and
       // the unit card show what is installed now and not what was there before the update.
       if (outcome === 'done' || outcome === null || wrote) {
