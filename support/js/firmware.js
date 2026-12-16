@@ -1,7 +1,7 @@
 // Firmware list, version comparison and the USB update of the main (ESP32) firmware.
 
-import { CONFIG } from './config.js?v=1796247051';
-import { parseEspVersion, parseSubsystemVersions, chipFromText } from './receiver.js?v=1796247051';
+import { CONFIG } from './config.js?v=1797449160';
+import { parseEspVersion, parseSubsystemVersions, chipFromText } from './receiver.js?v=1797449160';
 
 export async function loadFirmwareList() {
   let lastError = null;
@@ -86,7 +86,7 @@ export function installedVersions(snap) {
     let chip = snap.gnss?.chip;
     if (!chip || chip === 'ZED') chip = chipFromText(snap.cli?.gnssModuleInfo?.value) || guessChip(snap) || chip;
     if (chip === 'ZED') chip = 'ZED-F9P';
-    const gv = snap.cli?.gnssFirmwareVersion?.value || gnssVersionFromLine(snap.gnss?.versionLine);
+    const gv = snap.cli?.gnssFirmwareVersion?.value || gnssVersionFromLine(snap.gnss?.versionLine) || gnssVersionFromLine(snap.system?.gnssLine);
     if (chip) out.push({ subsystem: 'GNSS', chip, version: gv || '', source: gv ? 'gnss' : 'unknown' });
     const lora = snap.cli?.loraFirmwareVersionStr?.value;
     if (lora) out.push({ subsystem: 'LoRa', chip: 'STM32WL', version: lora, source: 'loraFirmwareVersionStr' });

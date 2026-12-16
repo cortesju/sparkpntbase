@@ -1,19 +1,19 @@
 // Page wiring: connect, check, console, report, firmware.
 
-import { CONFIG } from './config.js?v=1796247051';
-import { SerialLink } from './link.js?v=1796247051';
-import { BleLink } from './ble.js?v=1796247051';
-import { SimLink } from './sim.js?v=1796247051';
-import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1796247051';
-import { runChecks, stateWord } from './checks.js?v=1796247051';
-import { classifyChanged } from './settings.js?v=1796247051';
-import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1796247051';
-import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan, lastTiltState, tiltTimeline } from './tilt.js?v=1796247051';
+import { CONFIG } from './config.js?v=1797449160';
+import { SerialLink } from './link.js?v=1797449160';
+import { BleLink } from './ble.js?v=1797449160';
+import { SimLink } from './sim.js?v=1797449160';
+import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1797449160';
+import { runChecks, stateWord } from './checks.js?v=1797449160';
+import { classifyChanged } from './settings.js?v=1797449160';
+import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1797449160';
+import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan, lastTiltState, tiltTimeline } from './tilt.js?v=1797449160';
 import {
   loadFirmwareList, latestMain, latestFor, rowVersion, fileUrl, downloadBinary, crc32, flashMain, loadEsptool,
   installedVersions, mainVersionOf, compareMain, compareSubsystem,
-} from './firmware.js?v=1796247051';
-import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1796247051';
+} from './firmware.js?v=1797449160';
+import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1797449160';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -99,13 +99,12 @@ function init() {
   $('#btn-download').addEventListener('click', onDownload);
   $('#btn-email').addEventListener('click', onEmail);
   $('#btn-copy').addEventListener('click', onCopy);
-  $('#fw-ack').addEventListener('change', updateFlashButton);
   $$('input[name=fw-pick]').forEach((r) => r.addEventListener('change', updateFlashButton));
   $('#btn-flash').addEventListener('click', onFlash);
   $('#btn-wifi-update').addEventListener('click', onWifiUpdate);
   $('#fw-banner-btn').addEventListener('click', () => {
     $('#usb-update').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    $('#fw-ack').focus();
+    onFlash();
   });
   $('#nav-drivers').addEventListener('click', () => { $('#drivers').open = true; });
   initConfirm();
@@ -362,7 +361,7 @@ function setBusy(on, text = '', { quiet = false } = {}) {
   $('#btn-tilt-start').disabled = on;
   $$('.key').forEach((b) => { b.disabled = on; });
   $('#btn-recheck').disabled = on;
-  $('#btn-flash').disabled = on || !$('#fw-ack').checked;
+  updateFlashButton();
   $('#btn-wifi-update').disabled = on;
 }
 
@@ -1220,7 +1219,7 @@ function renderVersions() {
       if (row) {
         latest = rowVersion(row);
         const c = compareSubsystem(v.version, row);
-        if (c === null) status = 'Not comparable';
+        if (c === null) status = v.version ? 'Could not compare' : 'Installed version not read';
         else if (c < 0) { status = 'Update available over WiFi'; cls = 'status-old'; }
         else { status = 'Current'; cls = 'status-ok'; }
       }
@@ -1241,7 +1240,7 @@ function renderVersions() {
 function updateFlashButton() {
   const pick = $('input[name=fw-pick]:checked')?.value;
   const row = state.fw ? latestMain(state.fw.rows, { rc: pick === 'beta' }) : null;
-  $('#btn-flash').disabled = state.busy || !row || !$('#fw-ack').checked || !state.rx || isBle();
+  $('#btn-flash').disabled = state.busy || !row || !state.rx || isBle();
 }
 
 function flashLog(text, partial = false) {
@@ -1257,12 +1256,11 @@ async function onFlash() {
   const row = latestMain(state.fw.rows, { rc: pick === 'beta' });
   if (!row) return;
   const inst = mainVersionOf(state.snap);
-  const ok = await askConfirm(`Write main firmware ${rowVersion(row)} to the unit${inst ? ` (currently ${inst.raw})` : ''}? The unit restarts and the cable must stay in for a few minutes.`, { yes: 'Write It' });
   showTab('update');
-  if (!ok) return;
 
   setBusy(true, 'Updating the main firmware');
   $('#flash-log').textContent = '';
+  flashLog(`Writing main firmware ${rowVersion(row)}${inst ? ` over ${inst.raw}` : ''}. Keep the cable in until this says it is finished.`);
   const bar = $('#flash-bar');
   $('#flash-progress').classList.remove('hidden');
   bar.style.width = '0%';
@@ -1286,7 +1284,10 @@ async function onFlash() {
     if (state.link.kind === 'sim') {
       flashLog('Simulated unit: pretending to write.');
       for (let i = 22; i <= 100; i += 6) { await sleep(150); bar.style.width = `${i}%`; }
-      flashLog('Done (simulation).');
+      flashLog('Done (simulation). Checking the unit again.');
+      setBusy(false);
+      await runCheck();
+      flashLog(nowInstalled());
       return;
     }
 
@@ -1317,6 +1318,7 @@ async function onFlash() {
     await sleep(8000);
     setBusy(false);
     await runCheck();
+    flashLog(nowInstalled());
     showTab('check');
   } catch (e) {
     flashLog(`Update failed: ${e.message}`);
@@ -1339,11 +1341,7 @@ async function onWifiUpdate() {
   if (!rx || state.busy) return;
   const ssid = $('#wifi-ssid').value.trim();
   const pass = $('#wifi-pass').value;
-  const ok = await askConfirm(isBle()
-    ? 'Ask the unit to check SparkFun\'s servers over WiFi and install newer firmware for its receiver, radio, tilt sensor and main processor? It restarts when done and this page reconnects.'
-    : 'Ask the unit to check SparkFun\'s servers over WiFi and install newer firmware for its receiver, radio and tilt sensor? It restarts when done.', { yes: 'Start' });
   showTab('update');
-  if (!ok) return;
   setBusy(true, 'Asking the unit to update over WiFi');
   $('#wifi-log').textContent = '';
   try {
@@ -1364,32 +1362,55 @@ async function onWifiUpdate() {
     const from = rx.log.length;
     await rx.send('P\r');
     wifiLog('Update requested. The unit connects to WiFi, downloads and writes each newer part. This can take 10 minutes or more.');
+    // The unit lists every part before it writes anything, and a part that needs nothing reads
+    // "firmware is current" in that list. Only the unit's closing lines end the wait: it restarts
+    // when it wrote something, and says "not rebooting" when it wrote nothing or a part failed.
     const t0 = Date.now();
+    rx.rebootSeen = false;
     let lastShown = from;
+    let lastLineAt = Date.now();
     let outcome = null;
-    while (Date.now() - t0 < 15 * 60 * 1000) {
+    let wrote = false;
+    let partFailed = false;
+    while (Date.now() - t0 < 20 * 60 * 1000) {
       await sleep(1000);
       if (!state.rx) { outcome = 'lost'; break; }
       const lines = rx.linesSince(lastShown);
       lastShown = rx.log.length;
+      if (lines.length) lastLineAt = Date.now();
+      let ended = false;
+      let noStart = false;
       for (const l of lines) {
         wifiLog(l);
-        if (/update completed successfully|updated successfully|Rebooting/i.test(l)) outcome = 'done';
-        if (/No Internet|firmware update failed|ERROR/i.test(l)) outcome = outcome || 'failed';
-        if (/No new firmware|is current|up to date/i.test(l)) outcome = outcome || 'current';
+        if (/update completed successfully|updated successfully/i.test(l)) wrote = true;
+        if (/firmware update failed!/i.test(l)) partFailed = true;
+        if (/not rebooting|All subsystems up to date|No new firmware available/i.test(l)) ended = true;
+        if (/No Internet|failed to connect to the network|Failed to get version number|Network not available|server not available|OTA failed/i.test(l)) noStart = true;
       }
       if (rx.rebootSeen) { outcome = 'done'; break; }
-      if (outcome === 'failed' || outcome === 'current') break;
+      if (noStart && !wrote) { outcome = 'failed'; break; }
+      if (ended) { outcome = partFailed ? 'failed' : wrote ? 'done' : 'current'; break; }
+      // A part was written or failed and the unit has printed nothing more for two minutes.
+      if ((wrote || partFailed) && Date.now() - lastLineAt > 120000) { outcome = partFailed ? 'failed' : 'done'; break; }
     }
-    if (outcome === 'done') wifiLog('The unit restarted after the update. Running the check again.');
+    const restarted = !!state.rx && rx.rebootSeen;
+    if (outcome === 'done') wifiLog(restarted ? 'The unit restarted after the update.' : 'The update finished.');
     else if (outcome === 'failed') wifiLog('The unit could not complete the update. The most common cause is no internet on the WiFi network, or a 5 GHz only network; the unit needs 2.4 GHz.');
     else if (outcome === 'current') wifiLog('Nothing newer was found for this unit.');
     else if (outcome === 'lost') wifiLog('The connection was lost while waiting.');
-    else wifiLog('No clear outcome was seen in 15 minutes. The Console tab shows everything the unit printed.');
+    else wifiLog('No clear outcome was seen in 20 minutes. The Console tab shows everything the unit printed.');
     if (state.rx) {
       state.rx.inMenu = false; state.rx.inCli = false;
-      if (outcome === 'done') { await sleep(6000); setBusy(false); await runCheck(); }
+      if (restarted) await sleep(6000);
       else { try { await rx.send('x\r'); await rx.exitMenu(); } catch { /* ignore */ } }
+      // Read the unit again whenever something may have been written, so the table above and
+      // the unit card show what is installed now and not what was there before the update.
+      if (outcome === 'done' || outcome === null || wrote) {
+        wifiLog('Checking the unit again.');
+        setBusy(false);
+        await runCheck();
+        wifiLog(nowInstalled());
+      }
     }
   } catch (e) {
     wifiLog(`Could not start the update: ${e.message}`);
@@ -1456,16 +1477,23 @@ async function wifiUpdateOverBle(rx) {
       try { await link.open(device); ok = true; } catch { await sleep(5000); }
     }
     state.expectingRestart = false;
-    if (ok) { wifiLog('Reconnected. Running the check again.'); setBusy(false); await runCheck(); }
+    if (ok) { wifiLog('Reconnected. Checking the unit again.'); setBusy(false); await runCheck(); wifiLog(nowInstalled()); }
     else onLinkLost('The unit did not come back over Bluetooth. Press Connect Over Bluetooth again once it has started.');
     return;
   }
   state.expectingRestart = false;
-  if (outcome === 'done') { wifiLog('The receiver update finished. Running the check again.'); setBusy(false); await runCheck(); }
+  if (outcome === 'done') { wifiLog('The receiver update finished. Checking the unit again.'); setBusy(false); await runCheck(); wifiLog(nowInstalled()); }
   else if (outcome === 'failed') wifiLog('The unit could not complete the update. The most common cause is no internet on the WiFi network, or a 5 GHz only network; the unit needs 2.4 GHz.');
   else if (outcome === 'current') wifiLog('Nothing newer was found for this unit.');
   else if (outcome === 'lost') wifiLog('The connection was lost while waiting.');
-  else wifiLog('No clear outcome was seen in 15 minutes. Run the check again to compare the versions.');
+  else { wifiLog('No clear outcome was seen in 15 minutes. Checking the unit again.'); setBusy(false); await runCheck(); wifiLog(nowInstalled()); }
+}
+
+// One line for the update logs: what the check that just ran read from the unit.
+function nowInstalled() {
+  const rows = state.snap ? installedVersions(state.snap) : [];
+  if (!rows.length) return 'The versions could not be read after the update. Press Run Check Again.';
+  return `Installed now: ${rows.map((v) => `${v.subsystem} ${v.version || 'not read'}`).join(', ')}.`;
 }
 
 init();

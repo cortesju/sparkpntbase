@@ -1,8 +1,8 @@
 // Talks to the RTK Everywhere firmware over its USB console:
 // the serial configuration menus plus the $SP command line.
 
-import { CONFIG } from './config.js?v=1796247051';
-import { parseNmea } from './ble.js?v=1796247051';
+import { CONFIG } from './config.js?v=1797449160';
+import { parseNmea } from './ble.js?v=1797449160';
 
 export function spFrame(body) {
   let cs = 0;
@@ -647,7 +647,11 @@ export function parseSystem(lines) {
       s.fuelGauge = m[1];
       const b = BATT_RE.exec(l);
       if (b) { s.battery = parseInt(b[1], 10); s.voltage = parseFloat(b[2]); }
-    } else if ((m = /^microSD: (Online|Offline)/.exec(l))) s.microSd = m[1];
+    } else if ((m = /^GNSS: (Online|Offline)(?: - (.*))?$/.exec(l))) {
+      // Firmware up to v3.3 prints the receiver's version here and nowhere else.
+      s.gnssOnline = m[1] === 'Online'; s.gnssLine = m[2] || null;
+    } else if ((m = /^Module ID: (.*)$/.exec(l))) s.gnssModuleId = m[1];
+    else if ((m = /^microSD: (Online|Offline)/.exec(l))) s.microSd = m[1];
     else if ((m = /^Display: (Online|Offline)/.exec(l))) s.display = m[1];
     else if ((m = /^Bluetooth (SPP and Low Energy|SPP|Low Energy|Off) \(([^)]*)\)(?:: (Not Connected|Connected))?/.exec(l))) {
       s.bluetooth = m[1]; s.serial = m[2]; s.bluetoothConnected = m[3] === 'Connected';
