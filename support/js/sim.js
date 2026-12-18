@@ -254,7 +254,8 @@ export class SimLink {
     p.updateRequested = false;
     const say = (ms, lines) => setTimeout(() => { if (this.connected) this._emitAll([].concat(lines)); }, ms);
     say(300, 'Scanning for WiFi...');
-    if (!p.wifi) {
+    // Like a real unit: no network, or a network without its password, never gets online.
+    if (!p.wifi || (p.wifiPass ?? 'x') === '' || /^wrong/i.test(p.wifi)) {
       say(2500, ['WiFi STA: No matching remote AP found!', 'Firmware update failed to connect to the network within 10000 mS, increase wifiConnectTimeoutMs', '$SPEXE,UPDATEFIRMWARE,ERROR,No Internet*15']);
       return;
     }
@@ -318,7 +319,8 @@ export class SimLink {
       const k = parts[1], v = parts.slice(2).join(',');
       if (k === 'bluetoothRadioType') p.btType = +v;
       if (k === 'setState') p.mode = ['Rover', 'Base', 'NTP', 'Base Caster', 'Base Assist'][+v] || p.mode;
-      if (k === 'wifiNetwork_0SSID') p.wifi = v;
+      if (k === 'wifiNetwork_0SSID') p.wifi = v.replace(/^"|"$/g, '');
+      if (k === 'wifiNetwork_0Password') p.wifiPass = v.replace(/^"|"$/g, '');
       reply(/^-?\d+(\.\d+)?$/.test(v) ? `SPSET,${k},${v},OK` : `SPSET,${k},"${v}",OK`);
     } else if (parts[0] === 'SPEXE') {
       const c = parts[1];
@@ -350,6 +352,7 @@ export class SimLink {
       ntripClientMountPoint: p.mount,
       ntripClientCasterUser: p.ntrip ? 'user@example.com' : '',
       wifiNetwork_0SSID: p.wifi,
+      wifiNetwork_0Password: p.wifiPass ?? (p.wifi ? 'hunter2' : ''),
       wifiNetwork_1SSID: '',
       pointPerfectService: 0,
       measurementRateMs: 250,

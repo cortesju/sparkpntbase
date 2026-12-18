@@ -1,19 +1,19 @@
 // Page wiring: connect, check, console, report, firmware.
 
-import { CONFIG } from './config.js?v=1797452670';
-import { SerialLink } from './link.js?v=1797452670';
-import { BleLink } from './ble.js?v=1797452670';
-import { SimLink } from './sim.js?v=1797452670';
-import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1797452670';
-import { runChecks, stateWord } from './checks.js?v=1797452670';
-import { classifyChanged } from './settings.js?v=1797452670';
-import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1797452670';
-import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan, lastTiltState, tiltTimeline } from './tilt.js?v=1797452670';
+import { CONFIG } from './config.js?v=1797614810';
+import { SerialLink } from './link.js?v=1797614810';
+import { BleLink } from './ble.js?v=1797614810';
+import { SimLink } from './sim.js?v=1797614810';
+import { Receiver, NoAnswerError, sleep, spFrame } from './receiver.js?v=1797614810';
+import { runChecks, stateWord } from './checks.js?v=1797614810';
+import { classifyChanged } from './settings.js?v=1797614810';
+import { CHARGERS, samplePhase, summarize, judge, fmtRate } from './battery.js?v=1797614810';
+import { hasTilt, tiltReading, readTilt, watchTilt, summarizeTilt, judgeTilt, judgeReading, tiltWord, fmtSpan, lastTiltState, tiltTimeline } from './tilt.js?v=1797614810';
 import {
   loadFirmwareList, latestMain, latestFor, rowVersion, fileUrl, downloadBinary, crc32, flashMain, loadEsptool,
   installedVersions, mainVersionOf, compareMain, compareSubsystem,
-} from './firmware.js?v=1797452670';
-import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1797452670';
+} from './firmware.js?v=1797614810';
+import { buildReport, buildReportHtml, reportFileName, downloadFile, emailSummary, mailtoUrl } from './report.js?v=1797614810';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -102,6 +102,7 @@ function init() {
   $$('input[name=fw-pick]').forEach((r) => r.addEventListener('change', updateFlashButton));
   $('#btn-flash').addEventListener('click', onFlash);
   $('#btn-wifi-update').addEventListener('click', onWifiUpdate);
+  $('#wifi-ssid').addEventListener('input', (e) => { e.target.dataset.touched = '1'; });
   $('#fw-banner-btn').addEventListener('click', () => {
     $('#usb-update').scrollIntoView({ behavior: 'smooth', block: 'start' });
     onFlash();
@@ -1234,6 +1235,7 @@ function renderVersions() {
   $('#fw-banner').classList.toggle('hidden', !banner || !state.rx);
   if (banner) $('#fw-banner-text').textContent = banner;
   updateFlashButton();
+  renderWifiBoxes();
 }
 
 function updateFlashButton() {
@@ -1403,116 +1405,151 @@ function wifiDone() {
   wifiLog(read ? `Update finished. ${t}` : t, read ? 'ok' : 'bad');
 }
 
+// ---- WiFi for the update -----------------------------------------------------
+// The boxes always show what the unit will use. A typed password is never cleared, an empty
+// password box never overwrites the one on the unit, and whatever is written is read back
+// from the unit before the update starts.
+
+const savedWifi = () => (state.snap?.cli?.wifiNetwork_0SSID?.value || '').trim();
+
+function renderWifiBoxes() {
+  const name = $('#wifi-ssid'); const pass = $('#wifi-pass'); const note = $('#wifi-saved-note');
+  const saved = savedWifi();
+  if (!name.dataset.touched) name.value = saved;
+  pass.placeholder = saved ? 'WiFi password (leave empty to keep the one saved on the unit)' : 'WiFi password';
+  note.textContent = !state.snap ? ''
+    : saved ? `This unit has the network ${saved} saved. Leave the password box empty to use it as it is, or type the password to replace the one on the unit.`
+      : 'This unit has no WiFi network saved yet. Type the name and password of a 2.4 GHz network with internet.';
+}
+
+// Commas, quotes and backslashes split or end a value; the firmware takes such a value in quotes.
+const spValue = (v) => (/[,"\\]|^\s|\s$/.test(v) ? `"${v.replace(/([\\"])/g, '\\$1')}"` : v);
+
+// Writes only what changed and proves it: the unit is asked for the name and password again
+// and both must match what was typed. Returns the network the unit will use.
+async function saveWifi(rx) {
+  const saved = savedWifi();
+  const ssid = $('#wifi-ssid').value.trim() || saved;
+  const pass = $('#wifi-pass').value.trim();
+  const nameChanged = ssid !== saved;
+  if (!nameChanged && !pass) return ssid; // nothing typed: the unit keeps what it has
+  wifiLog(`Saving the WiFi network ${ssid} on the unit.`);
+  if (nameChanged) await rx.set('wifiNetwork_0SSID', spValue(ssid));
+  // A new network replaces the old password even when the new one has none (an open network).
+  if (pass || nameChanged) await rx.set('wifiNetwork_0Password', spValue(pass));
+  await rx.save();
+  const backName = await rx.get('wifiNetwork_0SSID');
+  const backPass = pass || nameChanged ? await rx.get('wifiNetwork_0Password') : null;
+  if (backName.value !== ssid) throw new Error(`the unit did not keep the network name (it holds "${backName.value ?? backName.error}")`);
+  if (backPass && backPass.value !== pass) throw new Error(`the unit did not keep the password as typed (it holds ${(backPass.value || '').length} characters, ${pass.length} were typed)`);
+  if (state.snap?.cli) state.snap.cli.wifiNetwork_0SSID = { value: ssid };
+  delete $('#wifi-ssid').dataset.touched;
+  renderWifiBoxes();
+  wifiLog(pass ? `Saved and read back from the unit: network ${ssid}, password ${pass.length} characters, exactly as typed.`
+    : `Saved and read back from the unit: network ${ssid}, no password.`);
+  return ssid;
+}
+
+// A unit gives up on WiFi after its own wait time, 10 seconds on the two units measured, and an
+// office network can take longer than that to hand out an address. The wait is not a $SP
+// setting; it sits in System > Debug Software. Returns the old value, or null when unchanged.
+async function setWifiWait(rx, ms) {
+  try {
+    await rx.goSub('s', /^Menu: System/);
+    const lines = await rx._probe('d\r', 3000);
+    const m = lines.map((l) => /^(\d+)\) WiFi Connect Timeout \(ms\): (\d+)/.exec(l)).find(Boolean);
+    if (!m || +m[2] === ms) return null;
+    await rx._probe(`${m[1]}\r`, 1500);
+    const after = await rx._probe(`${ms}\r`, 3000);
+    return after.some((l) => new RegExp(`WiFi Connect Timeout \\(ms\\): ${ms}`).test(l)) ? +m[2] : null;
+  } catch { return null; } finally {
+    try { await rx.goMain(); } catch { /* the next step opens the menu again */ }
+  }
+}
+
+// One request to the unit. It starts only once its menus are closed, lists every part before
+// it writes anything (a part that needs nothing reads "firmware is current" in that list),
+// restarts when it wrote something and says "not rebooting" otherwise.
+async function wifiAttempt(rx) {
+  await rx.goSub('f', /^Menu: Firmware Update/);
+  const from = rx.log.length;
+  await rx.send('P\r');
+  await sleep(700);
+  await rx.send('x\r');
+  await sleep(700);
+  await rx.send('x\r');
+  rx.inMenu = false; rx.inCli = false; rx.rebootSeen = false;
+  const t0 = Date.now();
+  let lastShown = from; let lastLineAt = Date.now();
+  let outcome = null; let wrote = false; let partFailed = false;
+  while (Date.now() - t0 < 20 * 60 * 1000) {
+    await sleep(1000);
+    if (!state.rx) return { outcome: 'lost', wrote };
+    const lines = rx.linesSince(lastShown);
+    lastShown = rx.log.length;
+    if (lines.length) lastLineAt = Date.now();
+    let ended = false; let noStart = false;
+    for (const l of lines) {
+      wifiUnit(l);
+      if (/update completed successfully|updated successfully/i.test(l)) wrote = true;
+      if (/firmware update failed!/i.test(l)) partFailed = true;
+      if (/not rebooting|All subsystems up to date|No new firmware available/i.test(l)) ended = true;
+      if (/No Internet|failed to connect to the network|Failed to get version number|Network not available|server not available|OTA failed/i.test(l)) noStart = true;
+    }
+    if (rx.rebootSeen) { outcome = 'done'; break; }
+    if (noStart && !wrote) { outcome = 'offline'; break; }
+    if (ended) { outcome = partFailed ? 'failed' : wrote ? 'done' : 'current'; break; }
+    // A part was written or failed and the unit has printed nothing more for two minutes.
+    if ((wrote || partFailed) && Date.now() - lastLineAt > 120000) { outcome = partFailed ? 'failed' : 'done'; break; }
+  }
+  return { outcome, wrote, restarted: !!state.rx && rx.rebootSeen };
+}
+
 async function onWifiUpdate() {
   const rx = state.rx;
   if (!rx || state.busy) return;
-  const ssid = $('#wifi-ssid').value.trim();
-  const pass = $('#wifi-pass').value;
   showTab('update');
-  setBusy(true, 'Asking the unit to update over WiFi');
   wifiReset();
-  let wifiTimeoutWas = null;
+  if (!$('#wifi-ssid').value.trim() && !savedWifi()) {
+    wifiLog('Type the WiFi network name first. The unit has no network saved, so it has nothing to join.', 'bad');
+    $('#wifi-ssid').focus();
+    return;
+  }
+  setBusy(true, 'Asking the unit to update over WiFi');
   try {
-    if (ssid) {
-      wifiLog(`Saving WiFi network "${ssid}" on the unit`);
-      await rx.set('wifiNetwork_0SSID', ssid);
-      await rx.set('wifiNetwork_0Password', pass);
-      await rx.save();
-      $('#wifi-pass').value = ''; // it is on the unit now; no reason to keep it on screen
-    }
+    const ssid = await saveWifi(rx);
     if (isBle()) { await wifiUpdateOverBle(rx); return; }
     await rx.goSub('f', /^Menu: Firmware Update/);
-    const menuLines = rx.linesSince(Math.max(0, rx.log.length - 40));
-    if (!menuLines.some((l) => /^P\) Update to latest product/.test(l))) {
-      wifiLog('This firmware has no automatic product update in its menu. The firmware menu is open in the Console tab; the options it offers are listed there.');
-      showTab('console');
+    if (!rx.linesSince(Math.max(0, rx.log.length - 40)).some((l) => /^P\) Update to latest product/.test(l))) {
+      wifiLog('This unit\'s main firmware is too old to fetch its own updates. Update the main firmware first with the button above, then press Update Over WiFi again.', 'bad');
+      try { await rx.goMain(); await rx.exitMenu(); } catch { /* ignore */ }
       return;
     }
-    // The unit gives up when WiFi is not ready within its own timeout. Seen on an FPX-T set to
-    // 10 seconds: it joined the network and still gave up. Allow a minute, put it back after.
-    try {
-      const wt = await rx.get('wifiConnectTimeoutMs');
-      if (!wt.error && +wt.value > 0 && +wt.value < 60000) {
-        await rx.set('wifiConnectTimeoutMs', 60000);
-        wifiTimeoutWas = +wt.value;
-        wifiLog(`Giving the unit 60 seconds to join WiFi for this update (it was set to ${Math.round(wifiTimeoutWas / 1000)}).`);
-      }
-      await rx.exitCli();
-    } catch { /* firmware without this setting */ }
-    await rx.goSub('f', /^Menu: Firmware Update/); // reading the setting left the firmware menu
-    const from = rx.log.length;
-    await rx.send('P\r');
-    // The request only marks the update as wanted. The unit starts it once its menus are closed.
-    await sleep(700);
-    await rx.send('x\r');
-    await sleep(700);
-    await rx.send('x\r');
-    rx.inMenu = false; rx.inCli = false;
-    wifiLog('Update requested. The unit joins WiFi, then downloads and writes each newer part. This can take 10 minutes or more.');
-    // The unit lists every part before it writes anything, and a part that needs nothing reads
-    // "firmware is current" in that list. Only the unit's closing lines end the wait: it restarts
-    // when it wrote something, and says "not rebooting" when it wrote nothing or a part failed.
-    const t0 = Date.now();
-    rx.rebootSeen = false;
-    let lastShown = from;
-    let lastLineAt = Date.now();
-    let outcome = null;
-    let wrote = false;
-    let partFailed = false;
-    let slowWifi = false;
-    while (Date.now() - t0 < 20 * 60 * 1000) {
-      await sleep(1000);
-      if (!state.rx) { outcome = 'lost'; break; }
-      const lines = rx.linesSince(lastShown);
-      lastShown = rx.log.length;
-      if (lines.length) lastLineAt = Date.now();
-      let ended = false;
-      let noStart = false;
-      for (const l of lines) {
-        wifiUnit(l);
-        if (/update completed successfully|updated successfully/i.test(l)) wrote = true;
-        if (/firmware update failed!/i.test(l)) partFailed = true;
-        if (/not rebooting|All subsystems up to date|No new firmware available/i.test(l)) ended = true;
-        if (/failed to connect to the network within/i.test(l)) slowWifi = true;
-        if (/No Internet|failed to connect to the network|Failed to get version number|Network not available|server not available|OTA failed/i.test(l)) noStart = true;
-      }
-      if (rx.rebootSeen) { outcome = 'done'; break; }
-      if (noStart && !wrote) { outcome = 'failed'; break; }
-      if (ended) { outcome = partFailed ? 'failed' : wrote ? 'done' : 'current'; break; }
-      // A part was written or failed and the unit has printed nothing more for two minutes.
-      if ((wrote || partFailed) && Date.now() - lastLineAt > 120000) { outcome = partFailed ? 'failed' : 'done'; break; }
+    const waitWas = await setWifiWait(rx, 120000);
+    let r = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      wifiLog(attempt === 1 ? `Update requested. The unit joins ${ssid}, then downloads and writes each newer part. This can take 10 minutes or more.`
+        : `The unit could not get on ${ssid} yet. Trying again, attempt ${attempt} of 3.`);
+      r = await wifiAttempt(rx);
+      if (r.outcome !== 'offline') break;
     }
-    const restarted = !!state.rx && rx.rebootSeen;
-    if (outcome === 'done') wifiLog(restarted ? 'The unit restarted after the update.' : 'The update finished.');
-    else if (outcome === 'failed' && slowWifi && !wrote) wifiLog('The unit did not get online in time, so nothing was updated. Check the WiFi name and password, and that it is a 2.4 GHz network with internet, then press Update Over WiFi again.', 'bad');
-    else if (outcome === 'failed') wifiLog('The unit could not complete the update. The most common cause is no internet on the WiFi network, or a 5 GHz only network; the unit needs 2.4 GHz.', 'bad');
-    else if (outcome === 'current') wifiLog('Nothing newer was found for this unit.', 'ok');
-    else if (outcome === 'lost') wifiLog('The connection was lost while waiting.', 'bad');
-    else wifiLog('No clear outcome was seen in 20 minutes. The Console tab shows everything the unit printed.', 'bad');
-    if (state.rx) {
-      state.rx.inMenu = false; state.rx.inCli = false;
-      if (restarted) await sleep(6000);
-      if (wifiTimeoutWas !== null) {
-        try {
-          await rx.set('wifiConnectTimeoutMs', wifiTimeoutWas);
-          await rx.exitCli();
-          await rx.exitMenu();
-          wifiLog(`WiFi wait time put back to ${Math.round(wifiTimeoutWas / 1000)} seconds.`);
-        } catch { wifiLog('The WiFi wait time could not be put back; the unit keeps 60 seconds.'); }
-        wifiTimeoutWas = null;
-      }
-      // Read the unit again whenever something may have been written, so the table above and
-      // the unit card show what is installed now and not what was there before the update.
-      if (outcome === 'done' || outcome === null || wrote) {
-        const failedText = outcome === 'failed' ? $('#wifi-status').textContent : null;
-        wifiLog('Checking the unit again.');
-        setBusy(false);
-        await runCheck();
-        if (failedText) wifiLog(`${failedText} ${nowInstalled()}`, 'bad'); else wifiDone();
-      }
-    }
+    if (r.outcome === 'lost' || !state.rx) { wifiLog('The connection was lost while waiting.', 'bad'); return; }
+    if (r.restarted) { wifiLog('The unit restarted after the update.'); await sleep(6000); }
+    state.rx.inMenu = false; state.rx.inCli = false;
+    if (waitWas !== null) { await setWifiWait(rx, waitWas); try { await rx.exitMenu(); } catch { /* ignore */ } }
+    const problem = r.outcome === 'offline' ? `The unit could not get on ${ssid} after three tries, so nothing was updated. The name and password were saved and read back from the unit, so check that they are right, and that it is a 2.4 GHz network with internet. Then press Update Over WiFi again.`
+      : r.outcome === 'failed' ? 'One part did not finish updating. Press Update Over WiFi to try it again.'
+        : r.outcome === null ? 'No clear outcome was seen in 20 minutes. The Console tab shows everything the unit printed.' : null;
+    if (r.outcome === 'current') { wifiLog('Nothing newer was found for this unit.', 'ok'); return; }
+    if (r.outcome === 'offline') { wifiLog(problem, 'bad'); return; }
+    // Something may have been written: read the unit again so the table and the unit card
+    // show what is installed now.
+    wifiLog('Checking the unit again.');
+    setBusy(false);
+    await runCheck();
+    if (problem) wifiLog(`${problem} ${nowInstalled()}`, 'bad'); else wifiDone();
   } catch (e) {
-    wifiLog(`Could not start the update: ${e.message}`, 'bad');
+    wifiLog(`Could not start the update: ${e.message}.`, 'bad');
   } finally {
     setBusy(false);
   }

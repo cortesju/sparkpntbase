@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css?v=1797452518">
-<!-- PNT Lab public build 2026-12-16. Client tracker and outreach research are not part of this site. -->
+<!-- PNT Lab public build 2026-12-18. Client tracker and outreach research are not part of this site. -->
 </head>
 <body>
 <header class="top">
@@ -298,8 +298,10 @@
       <h3 id="wifi-update-title">Receiver Firmware</h3>
       <p id="wifi-update-intro">The GNSS receiver is updated by the unit itself over WiFi. Give it a 2.4 GHz network and this page asks the unit to fetch and install whatever is newer. The unit restarts when it is done.</p>
       <div class="update-form">
-        <input id="wifi-ssid" type="text" placeholder="WiFi network name (leave empty to use the one saved on the unit)" autocomplete="off">
-        <input id="wifi-pass" type="password" placeholder="WiFi password" autocomplete="off">
+        <input id="wifi-ssid" type="text" placeholder="WiFi network name" aria-label="WiFi network name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <!-- Plain text on purpose: the customer sees what they type, and the browser does not fill in a saved password of its own. -->
+        <input id="wifi-pass" type="text" placeholder="WiFi password" aria-label="WiFi password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore>
+        <p class="fine" id="wifi-saved-note"></p>
         <button id="btn-wifi-update" class="btn">Update Over WiFi</button>
       </div>
       <div id="wifi-panel" class="update-panel hidden">
@@ -324,6 +326,6 @@
   <span class="sims">Try without a unit: <a href="?sim=tx2">TX2</a>, <a href="?sim=fpx">FPX-T with problems</a>, <a href="?sim=torch">Torch on old firmware</a>, <a href="?sim=tx2&via=ble">TX2 over Bluetooth</a></span>
 </footer>
 
-<script type="module" src="js/app.js?v=1797452670"></script>
+<script type="module" src="js/app.js?v=1797614810"></script>
 </body>
 </html>

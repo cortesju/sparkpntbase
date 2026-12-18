@@ -1,12 +1,12 @@
 // Builds the support report, and the ways to get it to us.
 
-import { CONFIG } from './config.js?v=1797452670';
-import { CLI_KEYS } from './receiver.js?v=1797452670';
-import { installedVersions } from './firmware.js?v=1797452670';
-import { stateWord, formatUptime } from './checks.js?v=1797452670';
-import { classifyChanged } from './settings.js?v=1797452670';
-import { fmtRate } from './battery.js?v=1797452670';
-import { tiltWord, fmtSpan, hasTilt, lastTiltState, tiltTimeline } from './tilt.js?v=1797452670';
+import { CONFIG } from './config.js?v=1797614810';
+import { CLI_KEYS } from './receiver.js?v=1797614810';
+import { installedVersions } from './firmware.js?v=1797614810';
+import { stateWord, formatUptime } from './checks.js?v=1797614810';
+import { classifyChanged } from './settings.js?v=1797614810';
+import { fmtRate } from './battery.js?v=1797614810';
+import { tiltWord, fmtSpan, hasTilt, lastTiltState, tiltTimeline } from './tilt.js?v=1797614810';
 
 // The lines both report formats share for one tilt test.
 function tiltLines(run, snap) {
